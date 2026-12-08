@@ -158,7 +158,8 @@ Terakhir diperbarui setelah implementasi fondasi domain.
 
 | Area | Status | Catatan |
 |---|---|---|
-| `RemoteSyncDataSource` impl | BELUM | Butuh URL/bucket/RLS backend (belum ditetapkan di SRS §16) |
+| `RemoteSyncDataSource` impl | **SUDAH (belum diuji)** | `SupabaseRemoteSyncDataSource` — PostgREST + Storage REST via `HttpURLConnection`, nol SDK baru. Belum pernah dijalankan ke project Supabase nyata; lihat `docs/SUPABASE_SETUP.md` |
+| Skema backend | **DRAF, belum di-apply** | `supabase/schema.sql`: bucket private, RLS insert/update-only, `activate_share` RPC. RLS tenant (FR-204) **belum** |
 | GIF / MP4 generator | BELUM | Derivatif, opsional |
 | QR generator | BELUM | Library QR Android |
 | Adapter kamera DSLR nyata | DIBLOKIR | Butuh model DSLR + firmware + SDK resmi |
