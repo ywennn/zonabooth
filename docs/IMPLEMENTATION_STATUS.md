@@ -118,10 +118,25 @@ Terakhir diperbarui setelah implementasi fondasi domain.
 | Compositor / JPG encoder | BELUM | `Bitmap`/`Canvas` di `:androidApp` |
 | GIF / MP4 generator | BELUM | Derivatif, opsional |
 | QR generator | BELUM | Library QR Android |
-| Presentation (Compose) | BELUM | Masih `App.kt` template di `:shared` |
 | CameraX adapter | BELUM | Kontrak + fake sudah ada |
 | Adapter kamera nyata | DIBLOKIR | Butuh model DSLR + firmware + SDK resmi |
 | Adapter printer nyata | DIBLOKIR | Butuh model printer + media size + uji cetak |
+
+### 3.1 Presentation minimal — SELESAI (ARCHITECTURE_SESSION §12 step 4)
+
+| Area | File | Catatan |
+|---|---|---|
+| ViewModel | `shared/.../presentation/PhotoboothViewModel.kt` | `commonMain`; state UI (route/session/count/busy/error); connect kamera saat mulai sesi |
+| Screen | `shared/.../presentation/PhotoboothScreen.kt` | Compose Material3: Welcome / Operator / Capture |
+| Wire | `shared/.../App.kt` | `App(viewModel)` menerima VM via constructor |
+| Android root | `androidApp/.../MainActivity.kt` | `viewModelFactory` + `AppContainer` |
+| DI tambahan | `di/AppContainer.kt` | `cameraController` (Fake), `appScope`, use case |
+| Test | `commonTest/.../PhotoboothViewModelTest.kt` | 4 test: alur start→capture→sukses/gagal, navigasi operator |
+
+> Presentation memakai **FakeCameraController**. Adapter kamera nyata (CameraX /
+> DSLR) belum dipasang — langkah 5, dan DSLR tetap DIBLOKIR (AGENTS.md).
+
+---
 
 > Yang sudah selesai dan **tidak perlu diulang**: Room DAO+entity, DataStore,
 > `SessionStorage`, WorkManager `UploadWorker`, DI manual. Lihat §3.
@@ -148,8 +163,8 @@ $env:KOTLIN_DAEMON_JVMARGS='-Xmx800m -XX:MaxMetaspaceSize=320m'
 |---|---|
 | `:androidApp:kspDebugKotlin` | lolos (Room codegen berjalan) |
 | `:androidApp:compileDebugKotlin` | BUILD SUCCESSFUL |
-| `:androidApp:assembleDebug` | BUILD SUCCESSFUL, `androidApp-debug.apk` **14,23 MB** |
-| `:shared:testAndroidHostTest` | **35 test, 0 gagal, 0 error** |
+| `:androidApp:assembleDebug` | BUILD SUCCESSFUL, `androidApp-debug.apk` **14,25 MB** |
+| `:shared:testAndroidHostTest` | **39 test, 0 gagal, 0 error** (35 domain + 4 presentation) |
 
 ### Catatan lingkungan (bukan masalah kode)
 - Kotlin daemon dengan heap default 3072 MB gagal start di mesin ini

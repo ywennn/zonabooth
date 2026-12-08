@@ -15,6 +15,12 @@ dependencies {
     implementation(project(":shared"))
 
     implementation(libs.androidx.activity.compose)
+    // ViewModel + lifecycle-aware state collection for the visitor/operator flow.
+    // Same multiplatform artifacts :shared already depends on (libs.versions.toml
+    // androidx-lifecycle), declared here too because MainActivity creates the
+    // ViewModel and collectAsStateWithLifecycle lives in the runtime artifact.
+    implementation(libs.androidx.lifecycle.viewmodelCompose)
+    implementation(libs.androidx.lifecycle.runtimeCompose)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)

@@ -8,11 +8,19 @@ import com.example.androw.data.repository.PrintJobRepositoryImpl
 import com.example.androw.data.repository.SessionRepositoryImpl
 import com.example.androw.data.repository.SyncQueueImpl
 import com.example.androw.data.store.SettingsRepositoryImpl
+import com.example.androw.domain.hardware.CameraController
+import com.example.androw.domain.hardware.FakeCameraController
 import com.example.androw.domain.repository.PrintJobRepository
 import com.example.androw.domain.repository.SessionRepository
 import com.example.androw.domain.repository.SettingsRepository
 import com.example.androw.domain.repository.SyncQueue
 import com.example.androw.domain.session.SessionManager
+import com.example.androw.domain.usecase.CaptureShotsUseCase
+import com.example.androw.domain.usecase.CreateSessionUseCase
+import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Hand-rolled dependency container (service locator).
@@ -65,4 +73,35 @@ object AppContainer {
     val sessionManager: SessionManager by lazy {
         SessionManager(sessionRepository)
     }
+
+    /**
+     * Active camera adapter. For the presentation milestone this is the Fake:
+     * the real CameraX / DSLR adapters are not yet wired (ARCHITECTURE_SESSION
+     * §12 step 5), and a real DSLR integration is blocked pending model
+     * verification (AGENTS.md). Selection by DeviceConfig arrives with the
+     * camera integration step.
+     */
+    val cameraController: CameraController by lazy {
+        FakeCameraController()
+    }
+
+    val createSessionUseCase: CreateSessionUseCase by lazy {
+        CreateSessionUseCase(sessionManager, sessionRepository)
+    }
+
+    val captureShotsUseCase: CaptureShotsUseCase by lazy {
+        CaptureShotsUseCase(cameraController)
+    }
+
+    val recordCapturedPhotoUseCase: RecordCapturedPhotoUseCase by lazy {
+        RecordCapturedPhotoUseCase(sessionRepository)
+    }
+
+    /**
+     * Application-scoped CoroutineScope used by UI-layer components (e.g. the
+     * photobooth ViewModel) that need to launch long-running work. Kept here so
+     * the ViewModel stays constructor-injected and therefore testable with a
+     * TestScope. Uses SupervisorJob so one failed task does not cancel siblings.
+     */
+    val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 }
