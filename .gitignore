@@ -1,0 +1,33 @@
+*.iml
+.kotlin
+.gradle
+**/build/
+xcuserdata
+!src/**/build/
+local.properties
+.idea
+.DS_Store
+captures
+.externalNativeBuild
+.cxx
+*.xcodeproj/*
+!*.xcodeproj/project.pbxproj
+!*.xcodeproj/xcshareddata/
+!*.xcodeproj/project.xcworkspace/
+!*.xcworkspace/contents.xcworkspacedata
+**/xcshareddata/WorkspaceSettings.xcsettings
+node_modules/
+
+# Build logs & JVM crash dumps (machine-specific, large)
+*.log
+hs_err_pid*.log
+replay_pid*.log
+build_shared.log
+
+# Secrets / credentials — never commit (SRS §11)
+**/keystore/
+**/*.jks
+**/*.keystore
+**/secrets.properties
+**/service-account*.json
+**/*.pem

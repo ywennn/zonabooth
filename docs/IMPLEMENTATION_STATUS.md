@@ -1,0 +1,161 @@
+# Implementasi Domain — Status Nyata
+
+Dokumen ini mencatat **apa yang sudah diimplementasi** di `:shared` agar tidak ada
+pekerjaan yang diulang dan tidak ada kontrak yang ditulis dua kali. Mengacu pada
+`AGENTS.md`, kedua file SRS, `docs/ARCHITECTURE_SESSION.md`, dan skill di
+`.claude/skills/`.
+
+Terakhir diperbarui setelah implementasi fondasi domain.
+
+---
+
+## 1. Aturan yang dipatuhi (sumber: AGENTS.md + skill)
+
+| Aturan | Bukti di kode |
+|---|---|
+| Domain murni, tanpa Android | Semua di `domain/**` pada `commonMain`; hanya `nowMillis()` yang `expect/actual` |
+| Tidak ada vendor SDK di domain/UI | `CameraController`/`PrinterController` hanya interface + data class |
+| Abstraksi hardware + fake adapter | `FakeCameraController`, `FakePrinterController` di `commonMain` |
+| Status cetak/upload terpisah dari status sesi | `PrintJob.status`, `SessionAsset.status`, `Session.uploadStatus` |
+| Foto tersimpan lokal sebelum print/upload | `RecordCapturedPhotoUseCase` dipanggil per shot; `PrintAssetUseCase` hanya membaca path yang sudah ada |
+| Derivatif gagal tidak menggugurkan JPG | `RenderOutputFactory` membuat entri terpisah; status per aset |
+| Sinkronisasi idempoten | `SyncQueue.enqueue` memakai `asset.id`; `assetRemotePath()` deterministik |
+| Share token acak | `generateShareToken()` dari `IdGenerator` UUID-v4 |
+| PIN tidak plaintext | `SettingsRepository.setPinHash` / `verifyPinHash`, tidak ada field plaintext |
+| Tidak ada secret di APK | `RemoteSyncDataSource` hanya menerima kredensial terbatas |
+
+---
+
+## 2. Yang sudah ada (jangan ditulis ulang)
+
+### `domain/model/` (sudah ada sebelumnya)
+`Session`, `SessionAsset`, `SessionStatus`, `UploadStatus`, `AssetStatus`,
+`SessionAssetType`, `Frame`, `FrameSlot`, `PrintJob`, `PrintJobStatus`, `PaperSize`,
+`SyncJob`, `SyncJobStatus`, `BoothSettings`, `DeviceConfig`, `CameraMode`,
+`PrinterMode`, `Time` (`nowMillis`), `Ids` (`IdGenerator`, `generateShareToken`).
+
+### `domain/hardware/` — kontrak + fake
+- `CameraController` + `CameraState`, `CameraCapabilities`, `PreviewFrame`,
+  `CaptureRequest`, `CapturedPhoto`
+- `PrinterController` + `PrinterState`, `PrinterCapabilities`, `PrinterStatus`,
+  `PrintRequest`, `PrintReceipt`
+- `FakeCameraController` (opsi `failCaptures`)
+- `FakePrinterController` (opsi `failPrints`, merekam `printedJobs`)
+
+### `domain/repository/` — kontrak persistence
+- `SessionRepository` — create/update/get/observe, `updateStatus`, aset, `findUnfinished`
+- `FrameRepository` — simpan/aktif/duplikat/slot
+- `PrintJobRepository` — enqueue, status, retry, query
+- `SyncQueue` — outbox idempoten, `nextBatch` berprioritas, `pendingCount`
+- `SettingsRepository` — `BoothSettings`, `DeviceConfig`, hash PIN, `PinAttemptState`
+- `RemoteSyncDataSource` — `upsertSession`, `uploadAsset`, `activateShareToken`
+  + helper `assetRemotePath()` (path remote deterministik)
+
+### `domain/session/` — otoritas transisi
+- `SessionStateMachine` — aturan transisi murni, `activeStates`, `terminalStates`,
+  `canTransition`, `next`, `transition`, `requireRecovery`
+- `SessionManager` — satu-satunya tempat transisi dipersist; `recoverUnfinished()`
+  menandai sesi in-flight sebagai `RECOVERY_REQUIRED`
+
+### `domain/usecase/`
+- `CreateSessionUseCase` — buat + transisi ke `CAPTURING`
+- `RecordCapturedPhotoUseCase` — simpan ORIGINAL `LOCAL_ONLY`
+- `CaptureShotsUseCase` — capture via kontrak, validasi dimensi
+- `RenderOutputFactory` — definisi aset JPG & derivatif
+- `EnqueueUploadUseCase` — masuk antrean, prioritas JPG→GIF→ORIGINAL→MP4
+- `PrintAssetUseCase` — job dicatat dulu, gagal tidak menghapus foto, `retry()`
+- `DrainSyncQueueUseCase` — worker logic, aset hilang → job dihapus (bukan retry tanpa akhir)
+
+### Test (`commonTest`) — in-memory + fake, tanpa Android
+- `SessionStateMachineTest`, `SessionManagerTest`
+- `CreateSessionUseCaseTest`, `RecordCapturedPhotoUseCaseTest`, `CaptureShotsUseCaseTest`
+- `EnqueueUploadUseCaseTest`, `PrintAssetUseCaseTest`, `DrainSyncQueueUseCaseTest`
+- Fake: `InMemorySessionRepository`, `InMemoryPrintJobRepository`,
+  `InMemorySyncQueue`, `FakeSettingsRepository`, `FakeRemoteSyncDataSource`
+
+---
+
+## 3. Lapisan data Android (`:androidApp`) — SUDAH ADA
+
+> **Keputusan arsitektur penting:** lapisan data berada di `:androidApp`, **bukan**
+> di `:shared/androidMain`. Alasannya: KSP pada source set `androidMain` sebuah
+> modul KMP juga mengompilasi `commonMain`, sehingga `expect/actual`
+> (`nowMillis`, `getPlatform`) dilaporkan sebagai "declared in the same module"
+> dan proses KSP gagal (PROCESSING_ERROR). Ini limitasi KSP+KMP, bukan bug kode.
+> Kontrak tetap di `:shared` (domain), implementasi di `:androidApp` (Android).
+> Sudah diverifikasi: `:androidApp:kspDebugKotlin` + `compileDebugKotlin` lolos.
+
+| Area | File | Catatan |
+|---|---|---|
+| Room entities | `data/db/entity/*.kt` | `@ColumnInfo` snake_case agar cocok dengan SQL DAO |
+| DAO | `data/db/dao/*.kt` | `SessionDao`, `PrintJobDao`, `SyncJobDao` |
+| Database | `data/db/AppDatabase.kt` | versi 1, `EnumConverters` |
+| Konverter enum | `data/db/EnumConverters.kt` | disimpan sebagai `name`, bukan ordinal |
+| Mapper | `data/db/EntityMappers.kt` | entity <-> domain, eksplisit |
+| Repository | `data/repository/*Impl.kt` | `Session`, `PrintJob`, `SyncQueue` + `wrap()` |
+| Settings | `data/store/SettingsRepositoryImpl.kt` | DataStore; PIN **SHA-256**, lockout 5x |
+| File storage | `data/file/SessionStorage.kt` | `files/sessions/{id}/originals\|rendered\|assets` |
+| Worker | `data/sync/UploadWorker.kt` | membungkus `DrainSyncQueueUseCase`, retry maks 5 |
+| DI | `di/AppContainer.kt` | service locator manual (bukan Hilt; alasan di file) |
+| Application | `AndrowApplication.kt` | memanggil `recoverUnfinished()` saat start |
+
+### Dependency yang ditambahkan (versi diverifikasi dari maven-metadata)
+| Library | Versi | Sumber verifikasi |
+|---|---|---|
+| androidx.room | 2.8.5 | dl.google.com maven-metadata |
+| androidx.datastore:datastore-preferences | 1.3.0 | dl.google.com maven-metadata |
+| androidx.work:work-runtime-ktx | 2.12.0 | dl.google.com maven-metadata |
+| com.google.devtools.ksp | 2.3.15 | repo1.maven.org (min Kotlin 2.2.10, Gradle 8.13+) |
+
+---
+
+## 4. Belum ada (langkah berikutnya, jangan diasumsikan ada)
+
+| Area | Status | Catatan |
+|---|---|---|
+| `FrameRepository` impl | BELUM | Kontrak ada; entity frame/slot/element belum dibuat |
+| `RemoteSyncDataSource` impl | BELUM | Butuh URL/bucket/RLS backend (belum ditetapkan di SRS §16) |
+| Compositor / JPG encoder | BELUM | `Bitmap`/`Canvas` di `:androidApp` |
+| GIF / MP4 generator | BELUM | Derivatif, opsional |
+| QR generator | BELUM | Library QR Android |
+| Presentation (Compose) | BELUM | Masih `App.kt` template di `:shared` |
+| CameraX adapter | BELUM | Kontrak + fake sudah ada |
+| Adapter kamera nyata | DIBLOKIR | Butuh model DSLR + firmware + SDK resmi |
+| Adapter printer nyata | DIBLOKIR | Butuh model printer + media size + uji cetak |
+
+> Yang sudah selesai dan **tidak perlu diulang**: Room DAO+entity, DataStore,
+> `SessionStorage`, WorkManager `UploadWorker`, DI manual. Lihat §3.
+
+---
+
+## 5. Perintah verifikasi
+
+Build butuh Gradle home di drive lain (disk C sisa < 1 GB) dan memori dibatasi
+(RAM fisik mesin ~7 GB):
+
+```powershell
+$env:JAVA_HOME='C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot'
+$env:GRADLE_USER_HOME='D:\gradle-build-home'
+$env:GRADLE_OPTS='-Xmx1100m -XX:MaxMetaspaceSize=384m'
+$env:KOTLIN_DAEMON_JVMARGS='-Xmx800m -XX:MaxMetaspaceSize=320m'
+
+.\gradlew.bat :shared:testAndroidHostTest --console=plain --max-workers=1
+.\gradlew.bat :androidApp:assembleDebug  --console=plain --max-workers=1
+```
+
+### Hasil verifikasi terakhir (nyata, bukan asumsi)
+| Perintah | Hasil |
+|---|---|
+| `:androidApp:kspDebugKotlin` | lolos (Room codegen berjalan) |
+| `:androidApp:compileDebugKotlin` | BUILD SUCCESSFUL |
+| `:androidApp:assembleDebug` | BUILD SUCCESSFUL, `androidApp-debug.apk` **14,23 MB** |
+| `:shared:testAndroidHostTest` | **35 test, 0 gagal, 0 error** |
+
+### Catatan lingkungan (bukan masalah kode)
+- Kotlin daemon dengan heap default 3072 MB gagal start di mesin ini
+  (`Unable to allocate ... for the requested 3145728KB heap`). Selalu set
+  `KOTLIN_DAEMON_JVMARGS` lebih kecil saat build.
+- Dexing (`mergeExtDexDebug`, `dexBuilderDebug`) lambat di RAM kecil;
+  `--max-workers=1` membuatnya selesai tanpa kehabisan memori.
+
+

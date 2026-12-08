@@ -1,0 +1,68 @@
+package com.example.androw.di
+
+import android.content.Context
+import androidx.room.Room
+import com.example.androw.data.db.AppDatabase
+import com.example.androw.data.file.SessionStorage
+import com.example.androw.data.repository.PrintJobRepositoryImpl
+import com.example.androw.data.repository.SessionRepositoryImpl
+import com.example.androw.data.repository.SyncQueueImpl
+import com.example.androw.data.store.SettingsRepositoryImpl
+import com.example.androw.domain.repository.PrintJobRepository
+import com.example.androw.domain.repository.SessionRepository
+import com.example.androw.domain.repository.SettingsRepository
+import com.example.androw.domain.repository.SyncQueue
+import com.example.androw.domain.session.SessionManager
+
+/**
+ * Hand-rolled dependency container (service locator).
+ *
+ * Chosen over Hilt on purpose: this project is a two-module KMP build where the
+ * data layer sits in `:androidApp`. Adding kapt/KSP-based DI would introduce a
+ * second annotation processor and extra Gradle configuration risk on a low-RAM
+ * build machine, for no benefit at this size. Everything here is a plain lazy
+ * singleton; swapping in Hilt later only touches this file and the call sites.
+ *
+ * All dependencies are created lazily so app start-up does not open the database
+ * until something actually needs it.
+ */
+object AppContainer {
+
+    private lateinit var appContext: Context
+
+    /** Must be called once from Application.onCreate(). */
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
+    val database: AppDatabase by lazy {
+        Room.databaseBuilder(appContext, AppDatabase::class.java, AppDatabase.NAME)
+            // v1 is the first schema; future versions add explicit migrations so
+            // pending uploads survive an update (SRS FR-263).
+            .build()
+    }
+
+    val sessionRepository: SessionRepository by lazy {
+        SessionRepositoryImpl(database.sessionDao())
+    }
+
+    val printJobRepository: PrintJobRepository by lazy {
+        PrintJobRepositoryImpl(database.printJobDao())
+    }
+
+    val syncQueue: SyncQueue by lazy {
+        SyncQueueImpl(database.syncJobDao())
+    }
+
+    val settingsRepository: SettingsRepository by lazy {
+        SettingsRepositoryImpl(appContext)
+    }
+
+    val sessionStorage: SessionStorage by lazy {
+        SessionStorage(appContext)
+    }
+
+    val sessionManager: SessionManager by lazy {
+        SessionManager(sessionRepository)
+    }
+}
