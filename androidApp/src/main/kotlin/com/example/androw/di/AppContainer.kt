@@ -25,12 +25,14 @@ import com.example.androw.domain.repository.SyncQueue
 import com.example.androw.domain.session.SessionManager
 import com.example.androw.domain.usecase.CaptureShotsUseCase
 import com.example.androw.domain.usecase.CreateSessionUseCase
+import com.example.androw.domain.usecase.DrainPrintQueueUseCase
 import com.example.androw.domain.usecase.DrainSyncQueueUseCase
 import com.example.androw.domain.usecase.EnqueueUploadUseCase
 import com.example.androw.domain.usecase.LoadActiveFrameUseCase
 import com.example.androw.domain.usecase.PrintAssetUseCase
 import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
 import com.example.androw.domain.usecase.RenderSessionUseCase
+import com.example.androw.domain.usecase.TestPrintUseCase
 import com.example.androw.domain.usecase.AuthenticateOperatorUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -134,6 +136,19 @@ object AppContainer {
 
     val printAssetUseCase: PrintAssetUseCase by lazy {
         PrintAssetUseCase(printerController, printJobRepository)
+    }
+
+    /**
+     * Processes the persisted print queue (FR-033/FR-034). Separate from
+     * [printAssetUseCase], which only creates a job from an operator action.
+     */
+    val drainPrintQueueUseCase: DrainPrintQueueUseCase by lazy {
+        DrainPrintQueueUseCase(printerController, printJobRepository, sessionRepository)
+    }
+
+    /** Operator diagnostic print (FR-031); never queued as a visitor job. */
+    val testPrintUseCase: TestPrintUseCase by lazy {
+        TestPrintUseCase(printerController)
     }
 
     val enqueueUploadUseCase: EnqueueUploadUseCase by lazy {
