@@ -26,6 +26,9 @@ class MainActivity : ComponentActivity() {
                     loadActiveFrame = AppContainer.loadActiveFrameUseCase,
                     sessionManager = AppContainer.sessionManager,
                     settingsRepository = AppContainer.settingsRepository,
+                    printAsset = AppContainer.printAssetUseCase,
+                    enqueueUpload = AppContainer.enqueueUploadUseCase,
+                    printer = AppContainer.printerController,
                     scope = AppContainer.appScope,
                 )
             }

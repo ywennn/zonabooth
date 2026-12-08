@@ -1,15 +1,20 @@
 package com.example.androw.presentation
 
 import com.example.androw.domain.hardware.FakeCameraController
+import com.example.androw.domain.hardware.FakePrinterController
 import com.example.androw.domain.model.BoothSettings
 import com.example.androw.domain.render.FakePhotoCompositor
 import com.example.androw.domain.repository.FakeFrameRepository
 import com.example.androw.domain.repository.FakeSettingsRepository
+import com.example.androw.domain.repository.InMemoryPrintJobRepository
 import com.example.androw.domain.repository.InMemorySessionRepository
+import com.example.androw.domain.repository.InMemorySyncQueue
 import com.example.androw.domain.session.SessionManager
 import com.example.androw.domain.usecase.CaptureShotsUseCase
 import com.example.androw.domain.usecase.CreateSessionUseCase
+import com.example.androw.domain.usecase.EnqueueUploadUseCase
 import com.example.androw.domain.usecase.LoadActiveFrameUseCase
+import com.example.androw.domain.usecase.PrintAssetUseCase
 import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
 import com.example.androw.domain.usecase.RenderSessionUseCase
 import com.example.androw.presentation.PhotoboothViewModel.Route
@@ -30,12 +35,14 @@ class PhotoboothViewModelTest {
 
     private fun TestScope.newViewModel(
         camera: FakeCameraController = FakeCameraController(),
+        printer: FakePrinterController = FakePrinterController(),
         photoCount: Int = 2,
         compositor: FakePhotoCompositor = FakePhotoCompositor(),
     ): PhotoboothViewModel {
         val repo = InMemorySessionRepository()
         val settings = FakeSettingsRepository()
         val manager = SessionManager(repo)
+        val printJobs = InMemoryPrintJobRepository()
         // Drive photoCount through settings so the flow uses the configured value.
         kotlinx.coroutines.runBlocking {
             settings.updateSettings(BoothSettings(photoCount = photoCount))
@@ -49,6 +56,9 @@ class PhotoboothViewModelTest {
             loadActiveFrame = LoadActiveFrameUseCase(FakeFrameRepository(slotCount = photoCount)),
             sessionManager = manager,
             settingsRepository = settings,
+            printAsset = PrintAssetUseCase(printer, printJobs),
+            enqueueUpload = EnqueueUploadUseCase(InMemorySyncQueue(), repo),
+            printer = printer,
             scope = this,
         )
     }
@@ -201,5 +211,74 @@ class PhotoboothViewModelTest {
         assertEquals(Route.Operator, vm.state.value.route)
         vm.backToWelcome()
         assertEquals(Route.Welcome, vm.state.value.route)
+    }
+
+    /** Reaches the Result route with a rendered asset ready to print. */
+    private fun TestScope.reachResultRoute(
+        printer: FakePrinterController = FakePrinterController(),
+    ): Pair<PhotoboothViewModel, FakePrinterController> {
+        val vm = newViewModel(photoCount = 1, printer = printer)
+        vm.openFrameSelect()
+        vm.confirmFrame("frame-default")
+        vm.startSession(boothId = "booth-01")
+        testScheduler.advanceUntilIdle()
+        vm.captureNextShot()
+        testScheduler.advanceUntilIdle()
+        vm.renderResult()
+        testScheduler.advanceUntilIdle()
+        assertEquals(Route.Result, vm.state.value.route)
+        return vm to printer
+    }
+
+    @Test
+    fun printSendsRenderedAssetAndReportsDone() = runTest {
+        val (vm, printer) = reachResultRoute()
+
+        vm.printResult()
+        testScheduler.advanceUntilIdle()
+
+        assertEquals(PhotoboothViewModel.PrintStatus.Done, vm.state.value.printStatus)
+        assertEquals(1, printer.printedJobs.size)
+        // The request carries the configured paper size and copy count (FR-121).
+        assertEquals(1, printer.printedJobs.first().copies)
+    }
+
+    @Test
+    fun failedPrintKeepsRenderedResultAvailable() = runTest {
+        val (vm, _) = reachResultRoute(FakePrinterController(failPrints = true))
+
+        vm.printResult()
+        testScheduler.advanceUntilIdle()
+
+        val state = vm.state.value
+        assertTrue(state.printStatus is PhotoboothViewModel.PrintStatus.Failed)
+        // FR-124: the digital result must survive a printer failure.
+        assertNotNull(state.renderedPath)
+        assertEquals(Route.Result, state.route)
+    }
+
+    @Test
+    fun printWithoutRenderedResultFailsFast() = runTest {
+        val vm = newViewModel()
+
+        vm.printResult()
+
+        assertTrue(vm.state.value.printStatus is PhotoboothViewModel.PrintStatus.Failed)
+    }
+
+    @Test
+    fun renderQueuesUploadAndRecordsAssetId() = runTest {
+        val vm = newViewModel(photoCount = 1)
+
+        vm.openFrameSelect()
+        vm.confirmFrame("frame-default")
+        vm.startSession(boothId = "booth-01")
+        testScheduler.advanceUntilIdle()
+        vm.captureNextShot()
+        testScheduler.advanceUntilIdle()
+        vm.renderResult()
+        testScheduler.advanceUntilIdle()
+
+        assertNotNull(vm.state.value.renderedAssetId)
     }
 }

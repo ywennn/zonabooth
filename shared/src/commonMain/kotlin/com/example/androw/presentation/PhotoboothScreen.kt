@@ -299,6 +299,40 @@ private fun ResultScreen(
         }
 
         Spacer(Modifier.height(PhotoboothSpacing.xxl))
+        when (val ps = state.printStatus) {
+            PhotoboothViewModel.PrintStatus.Idle -> Unit
+            PhotoboothViewModel.PrintStatus.Printing -> {
+                CircularProgressIndicator(color = LocalPhotoboothColors.current.accent)
+                Spacer(Modifier.height(PhotoboothSpacing.m))
+                Body("Mencetak ${state.printCopies} salinan…")
+            }
+            PhotoboothViewModel.PrintStatus.Done -> {
+                InlineBanner(
+                    message = "Cetak selesai. Ambil hasil di petugas.",
+                    kind = StatusKind.Success,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            is PhotoboothViewModel.PrintStatus.Failed -> {
+                InlineBanner(
+                    message = "Cetak gagal: ${ps.message}. Hasil digital tetap tersimpan.",
+                    kind = StatusKind.Error,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        Spacer(Modifier.height(PhotoboothSpacing.xl))
+
+        PrimaryButton(
+            text = when (state.printStatus) {
+                PhotoboothViewModel.PrintStatus.Done -> "Cetak lagi"
+                else -> "Cetak hasil"
+            },
+            onClick = { viewModel.printResult() },
+            enabled = !state.busy && state.printStatus != PhotoboothViewModel.PrintStatus.Printing,
+            modifier = Modifier.width(320.dp),
+        )
+        Spacer(Modifier.height(PhotoboothSpacing.m))
         PrimaryButton(
             text = "Selesai",
             onClick = { viewModel.finishSession() },

@@ -131,6 +131,29 @@ Terakhir diperbarui setelah implementasi fondasi domain.
 > `CameraXController` belum dipasang ke DI (butuh `LifecycleOwner` dari Activity);
 > wiring itu menyusul bersama preview live-view.
 
+### 3.3 Printing + upload queue — SELESAI (ARCHITECTURE_SESSION §12 step 6)
+
+| Area | File | Catatan |
+|---|---|---|
+| Kontrak printer | `shared/.../domain/hardware/PrinterController.kt` | `commonMain`; vendor-neutral, sudah ada sejak fondasi |
+| Use case cetak | `shared/.../domain/usecase/PrintAssetUseCase.kt` | job ditulis `PENDING` **sebelum** printer disentuh; `retry()` untuk operator |
+| Adapter printer | `shared/.../domain/hardware/FakePrinterController.kt` | `isVendorVerified=false`, merekam setiap request |
+| Queue upload | `shared/.../domain/usecase/EnqueueUploadUseCase.kt` | idempotency key = `asset.id`; prioritas JPG→GIF→ORIGINAL→MP4 |
+| Copies (FR-076) | `shared/.../domain/model/BoothSettings.kt` + `SettingsRepositoryImpl` | `printCopies` dipersist di DataStore |
+| Wiring DI | `androidApp/.../di/AppContainer.kt` | `printerController`, `printAssetUseCase`, `enqueueUploadUseCase` |
+| UI cetak | `shared/.../presentation/PhotoboothScreen.kt` (layar Result) | status Idle/Printing/Done/Failed; tombol "Cetak hasil" / "Cetak lagi" |
+| Aksi cetak | `shared/.../presentation/PhotoboothViewModel.kt` | `printResult()`; render sukses langsung `enqueueUpload` |
+| Test | `commonTest/.../presentation/PhotoboothViewModelTest.kt` | 4 test baru: cetak sukses, cetak gagal tetap simpan JPG (FR-124), cetak tanpa hasil, antre upload |
+
+> **Batas hardware (AGENTS.md):** printer aktif masih `FakePrinterController`.
+> Adapter ESC/POS maupun sublimasi **belum** dibuat karena model printer,
+> lebar media, dan antarmuka belum diverifikasi (ARCHITECTURE_SESSION §11.2/§11.3).
+> Tidak ada klaim cetak nyata sampai uji fisik dilakukan.
+
+> Catatan teknis UI: layar Result memakai **satu** tombol primer sekaligus
+> menampilkan status cetak; mengikuti skill "satu aksi primer per layar".
+
+
 ---
 
 | Area | Status | Catatan |

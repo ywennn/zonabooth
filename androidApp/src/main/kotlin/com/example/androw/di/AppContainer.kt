@@ -12,6 +12,8 @@ import com.example.androw.data.repository.SyncQueueImpl
 import com.example.androw.data.store.SettingsRepositoryImpl
 import com.example.androw.domain.hardware.CameraController
 import com.example.androw.domain.hardware.FakeCameraController
+import com.example.androw.domain.hardware.FakePrinterController
+import com.example.androw.domain.hardware.PrinterController
 import com.example.androw.domain.render.PhotoCompositor
 import com.example.androw.domain.repository.FrameRepository
 import com.example.androw.domain.repository.PrintJobRepository
@@ -21,7 +23,9 @@ import com.example.androw.domain.repository.SyncQueue
 import com.example.androw.domain.session.SessionManager
 import com.example.androw.domain.usecase.CaptureShotsUseCase
 import com.example.androw.domain.usecase.CreateSessionUseCase
+import com.example.androw.domain.usecase.EnqueueUploadUseCase
 import com.example.androw.domain.usecase.LoadActiveFrameUseCase
+import com.example.androw.domain.usecase.PrintAssetUseCase
 import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
 import com.example.androw.domain.usecase.RenderSessionUseCase
 import com.example.androw.domain.usecase.AuthenticateOperatorUseCase
@@ -112,6 +116,25 @@ object AppContainer {
      */
     val cameraController: CameraController by lazy {
         FakeCameraController()
+    }
+
+    /**
+     * Active printer adapter. Fake until a printer model is verified on real
+     * hardware: AGENTS.md forbids claiming a real integration works without a
+     * physical print test, and the SRS addendum has not fixed the model yet
+     * (ARCHITECTURE_SESSION §11.2/§11.3). Swapping the implementation is a
+     * one-line change here because the domain depends only on the interface.
+     */
+    val printerController: PrinterController by lazy {
+        FakePrinterController()
+    }
+
+    val printAssetUseCase: PrintAssetUseCase by lazy {
+        PrintAssetUseCase(printerController, printJobRepository)
+    }
+
+    val enqueueUploadUseCase: EnqueueUploadUseCase by lazy {
+        EnqueueUploadUseCase(syncQueue, sessionRepository)
     }
 
     val createSessionUseCase: CreateSessionUseCase by lazy {

@@ -2,14 +2,18 @@ package com.example.androw.presentation
 
 import androidx.lifecycle.ViewModel
 import com.example.androw.domain.hardware.CameraController
+import com.example.androw.domain.hardware.PrinterController
 import com.example.androw.domain.model.DeviceConfig
+import com.example.androw.domain.model.PaperSize
 import com.example.androw.domain.model.Session
 import com.example.androw.domain.model.SessionStatus
 import com.example.androw.domain.repository.SettingsRepository
 import com.example.androw.domain.session.SessionManager
 import com.example.androw.domain.usecase.CaptureShotsUseCase
 import com.example.androw.domain.usecase.CreateSessionUseCase
+import com.example.androw.domain.usecase.EnqueueUploadUseCase
 import com.example.androw.domain.usecase.LoadActiveFrameUseCase
+import com.example.androw.domain.usecase.PrintAssetUseCase
 import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
 import com.example.androw.domain.usecase.RenderSessionUseCase
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +40,9 @@ class PhotoboothViewModel(
     private val loadActiveFrame: LoadActiveFrameUseCase,
     private val sessionManager: SessionManager,
     private val settingsRepository: SettingsRepository,
+    private val printAsset: PrintAssetUseCase,
+    private val enqueueUpload: EnqueueUploadUseCase,
+    private val printer: PrinterController,
     /**
      * Coroutine scope for user-initiated work. Injected so tests can supply a
      * TestScope and drive the flow deterministically.
@@ -61,10 +68,26 @@ class PhotoboothViewModel(
         val capturedCount: Int = 0,
         val capturedPaths: List<String> = emptyList(),
         val renderedPath: String? = null,
+        val renderedAssetId: String? = null,
         val countdownSeconds: Int = 3,
+        val printCopies: Int = 1,
+        val paperSize: PaperSize = PaperSize.STRIP_4X6,
+        val printStatus: PrintStatus = PrintStatus.Idle,
         val busy: Boolean = false,
         val error: String? = null,
     )
+
+    /**
+     * Print progress surfaced to the visitor/operator. Kept separate from the
+     * session lifecycle so a printer failure can never invalidate the saved JPG
+     * (SRS FR-124).
+     */
+    sealed interface PrintStatus {
+        data object Idle : PrintStatus
+        data object Printing : PrintStatus
+        data object Done : PrintStatus
+        data class Failed(val message: String) : PrintStatus
+    }
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -109,9 +132,13 @@ class PhotoboothViewModel(
                     error = null,
                     photoCount = settings.photoCount,
                     countdownSeconds = settings.countdownSeconds,
+                    printCopies = settings.printCopies,
+                    paperSize = settings.paperSize,
                     capturedCount = 0,
                     capturedPaths = emptyList(),
                     renderedPath = null,
+                    renderedAssetId = null,
+                    printStatus = PrintStatus.Idle,
                 )
             }
 
@@ -258,15 +285,81 @@ class PhotoboothViewModel(
                 return@launch
             }
 
+            val renderedResult = rendered.getOrThrow()
+            // Queue the rendered JPG for cloud upload immediately: offline-first,
+            // the WorkManager job simply waits for connectivity (SRS §10.2). A
+            // queue failure must not block the visitor from seeing the result.
+            enqueueUpload.invoke(renderedResult)
+
             _state.update {
                 it.copy(
                     busy = false,
-                    renderedPath = rendered.getOrThrow().localPath,
+                    renderedPath = renderedResult.localPath,
+                    renderedAssetId = renderedResult.id,
                     route = Route.Result,
                 )
             }
         }
     }
+
+    /**
+     * Prints the already-rendered JPG (FR-120, FR-121, FR-122).
+     *
+     * The rendered file stays on disk regardless of the outcome, so a printer
+     * failure still leaves the visitor with a digital result (FR-124). The job
+     * row is written by the use case before the printer is touched.
+     */
+    fun printResult() {
+        val assetId = _state.value.renderedAssetId
+        val path = _state.value.renderedPath
+        val session = _state.value.session
+        if (session == null || assetId == null || path == null) {
+            _state.update { it.copy(printStatus = PrintStatus.Failed("Hasil belum siap dicetak")) }
+            return
+        }
+        if (_state.value.printStatus == PrintStatus.Printing) return
+
+        scope.launch {
+            _state.update { it.copy(printStatus = PrintStatus.Printing, error = null) }
+
+            // The printer must be connected before a job is attempted.
+            val connected = printer.connect(DeviceConfig(printerMode = settingsPrinterMode()))
+            if (connected.isFailure) {
+                _state.update {
+                    it.copy(
+                        printStatus = PrintStatus.Failed(
+                            connected.exceptionOrNull()?.message ?: "Printer tidak terhubung",
+                        ),
+                    )
+                }
+                return@launch
+            }
+
+            val outcome = printAsset.invoke(
+                sessionId = session.id,
+                assetId = assetId,
+                localPath = path,
+                paperSize = _state.value.paperSize,
+                copies = _state.value.printCopies.coerceAtLeast(1),
+            )
+            val receipt = outcome.getOrNull()
+            _state.update {
+                it.copy(
+                    printStatus = when {
+                        outcome.isFailure -> PrintStatus.Failed(
+                            outcome.exceptionOrNull()?.message ?: "Gagal mencetak",
+                        )
+                        receipt == null || !receipt.success -> PrintStatus.Failed(
+                            receipt?.message ?: "Gagal mencetak",
+                        )
+                        else -> PrintStatus.Done
+                    },
+                )
+            }
+        }
+    }
+
+    private suspend fun settingsPrinterMode() = settingsRepository.getSettings().printerMode
 
     /**
      * Ends the visitor session and returns to Welcome (FR-004). The camera is
@@ -276,6 +369,7 @@ class PhotoboothViewModel(
         scope.launch {
             _state.update { it.copy(busy = true) }
             camera.disconnect()
+            printer.disconnect()
             _state.update {
                 it.copy(
                     busy = false,
@@ -285,6 +379,8 @@ class PhotoboothViewModel(
                     capturedCount = 0,
                     capturedPaths = emptyList(),
                     renderedPath = null,
+                    renderedAssetId = null,
+                    printStatus = PrintStatus.Idle,
                     error = null,
                 )
             }

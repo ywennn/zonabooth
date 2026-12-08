@@ -14,6 +14,7 @@ data class BoothSettings(
     val cameraMode: CameraMode = CameraMode.BUILT_IN,
     val printerMode: PrinterMode = PrinterMode.ESC_POS_THERMAL,
     val paperSize: PaperSize = PaperSize.STRIP_4X6,
+    val printCopies: Int = 1,           // FR-076: operator-configurable copies per session
     val generateGif: Boolean = true,
     val generateMp4: Boolean = true,
 )

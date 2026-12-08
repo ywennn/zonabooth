@@ -49,6 +49,7 @@ class SettingsRepositoryImpl(
         val CAMERA_MODE = stringPreferencesKey("camera_mode")
         val PRINTER_MODE = stringPreferencesKey("printer_mode")
         val PAPER_SIZE = stringPreferencesKey("paper_size")
+        val PRINT_COPIES = intPreferencesKey("print_copies")
         val GENERATE_GIF = booleanPreferencesKey("generate_gif")
         val GENERATE_MP4 = booleanPreferencesKey("generate_mp4")
         val PIN_FAILURES = intPreferencesKey("pin_failures")
@@ -73,6 +74,7 @@ class SettingsRepositoryImpl(
                 prefs[Keys.CAMERA_MODE] = settings.cameraMode.name
                 prefs[Keys.PRINTER_MODE] = settings.printerMode.name
                 prefs[Keys.PAPER_SIZE] = settings.paperSize.name
+                prefs[Keys.PRINT_COPIES] = settings.printCopies
                 prefs[Keys.GENERATE_GIF] = settings.generateGif
                 prefs[Keys.GENERATE_MP4] = settings.generateMp4
             }
@@ -134,6 +136,7 @@ class SettingsRepositoryImpl(
         paperSize = runCatching {
             PaperSize.valueOf(this[Keys.PAPER_SIZE] ?: PaperSize.STRIP_4X6.name)
         }.getOrDefault(PaperSize.STRIP_4X6),
+        printCopies = this[Keys.PRINT_COPIES] ?: 1,
         generateGif = this[Keys.GENERATE_GIF] ?: true,
         generateMp4 = this[Keys.GENERATE_MP4] ?: true,
     )
