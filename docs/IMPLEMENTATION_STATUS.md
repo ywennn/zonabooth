@@ -139,6 +139,8 @@ Terakhir diperbarui setelah implementasi fondasi domain.
 | Use case cetak | `shared/.../domain/usecase/PrintAssetUseCase.kt` | job ditulis `PENDING` **sebelum** printer disentuh; `retry()` untuk operator |
 | Adapter printer | `shared/.../domain/hardware/FakePrinterController.kt` | `isVendorVerified=false`, merekam setiap request |
 | Queue upload | `shared/.../domain/usecase/EnqueueUploadUseCase.kt` | idempotency key = `asset.id`; prioritas JPG→GIF→ORIGINAL→MP4 |
+| **Drain antrean cetak** | `shared/.../domain/usecase/DrainPrintQueueUseCase.kt` | Memproses job `PENDING` yang tertinggal (mis. setelah app restart). Status `PENDING→PRINTING→COMPLETED/FAILED` (FR-033). Retry terbatas 3× lalu parkir `FAILED` (FR-034/FR-123). File hilang → `FAILED` tanpa menyentuh printer. Tidak pernah menghapus JPG / mengubah status sesi (FR-035/FR-124) |
+| **Test print operator** | `shared/.../domain/usecase/TestPrintUseCase.kt` | FR-031. **Tidak** membuat `PrintJob` — diagnostik bukan deliverable pengunjung. Menolak jalan bila printer `not ready` |
 | Copies (FR-076) | `shared/.../domain/model/BoothSettings.kt` + `SettingsRepositoryImpl` | `printCopies` dipersist di DataStore |
 | Wiring DI | `androidApp/.../di/AppContainer.kt` | `printerController`, `printAssetUseCase`, `enqueueUploadUseCase` |
 | UI cetak | `shared/.../presentation/PhotoboothScreen.kt` (layar Result) | status Idle/Printing/Done/Failed; tombol "Cetak hasil" / "Cetak lagi" |
@@ -207,7 +209,7 @@ $env:KOTLIN_DAEMON_JVMARGS='-Xmx800m -XX:MaxMetaspaceSize=320m'
 | `:androidApp:kspDebugKotlin` | lolos (Room codegen + frame entity berjalan) |
 | `:androidApp:compileDebugKotlin` | BUILD SUCCESSFUL |
 | `:androidApp:assembleDebug` | BUILD SUCCESSFUL, `androidApp-debug.apk` **16,29 MB** |
-| `:shared:testAndroidHostTest` | **43 test, 0 gagal, 0 error** (39 sebelumnya + 4 render) |
+| `:shared:testAndroidHostTest` | **64 test, 0 gagal, 0 error** (35 domain + 4 presentation awal + 4 render + 4 cetak/upload + 7 printer engine + 4 share/QR + 6 alur visitor) |
 
 ### Catatan lingkungan (bukan masalah kode)
 - Kotlin daemon dengan heap default 3072 MB gagal start di mesin ini
