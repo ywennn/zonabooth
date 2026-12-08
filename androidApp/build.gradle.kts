@@ -34,6 +34,15 @@ dependencies {
     ksp(libs.room.compiler)
     implementation(libs.datastore.preferences)
     implementation(libs.work.runtime)
+
+    // Image processing + built-in camera adapter (ARCHITECTURE_SESSION step 5).
+    // exifinterface: honour capture orientation when compositing the final JPG.
+    // camerax: controls the tablet's built-in camera only; it never controls a
+    // DSLR (AGENTS.md).
+    implementation(libs.exifinterface)
+    implementation(libs.camerax.core)
+    implementation(libs.camerax.camera2)
+    implementation(libs.camerax.lifecycle)
 }
 
 android {

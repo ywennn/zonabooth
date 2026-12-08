@@ -4,12 +4,16 @@ import android.content.Context
 import androidx.room.Room
 import com.example.androw.data.db.AppDatabase
 import com.example.androw.data.file.SessionStorage
+import com.example.androw.data.image.BitmapPhotoCompositor
+import com.example.androw.data.repository.FrameRepositoryImpl
 import com.example.androw.data.repository.PrintJobRepositoryImpl
 import com.example.androw.data.repository.SessionRepositoryImpl
 import com.example.androw.data.repository.SyncQueueImpl
 import com.example.androw.data.store.SettingsRepositoryImpl
 import com.example.androw.domain.hardware.CameraController
 import com.example.androw.domain.hardware.FakeCameraController
+import com.example.androw.domain.render.PhotoCompositor
+import com.example.androw.domain.repository.FrameRepository
 import com.example.androw.domain.repository.PrintJobRepository
 import com.example.androw.domain.repository.SessionRepository
 import com.example.androw.domain.repository.SettingsRepository
@@ -18,6 +22,7 @@ import com.example.androw.domain.session.SessionManager
 import com.example.androw.domain.usecase.CaptureShotsUseCase
 import com.example.androw.domain.usecase.CreateSessionUseCase
 import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
+import com.example.androw.domain.usecase.RenderSessionUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,8 +50,9 @@ object AppContainer {
 
     val database: AppDatabase by lazy {
         Room.databaseBuilder(appContext, AppDatabase::class.java, AppDatabase.NAME)
-            // v1 is the first schema; future versions add explicit migrations so
-            // pending uploads survive an update (SRS FR-263).
+            // Explicit additive migrations: queued uploads must survive an app
+            // update (SRS FR-263). Never add fallbackToDestructiveMigration here.
+            .addMigrations(AppDatabase.MIGRATION_1_2)
             .build()
     }
 
@@ -60,6 +66,19 @@ object AppContainer {
 
     val syncQueue: SyncQueue by lazy {
         SyncQueueImpl(database.syncJobDao())
+    }
+
+    val frameRepository: FrameRepository by lazy {
+        FrameRepositoryImpl(database.frameDao())
+    }
+
+    /** Bitmap/Canvas compositor; the domain depends only on the interface. */
+    val compositor: PhotoCompositor by lazy {
+        BitmapPhotoCompositor()
+    }
+
+    val renderSessionUseCase: RenderSessionUseCase by lazy {
+        RenderSessionUseCase(compositor, sessionRepository, sessionManager)
     }
 
     val settingsRepository: SettingsRepository by lazy {

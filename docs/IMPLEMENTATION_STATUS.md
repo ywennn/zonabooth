@@ -111,15 +111,34 @@ Terakhir diperbarui setelah implementasi fondasi domain.
 
 ## 4. Belum ada (langkah berikutnya, jangan diasumsikan ada)
 
+### 3.2 Image rendering + compositor — SELESAI (ARCHITECTURE_SESSION §12 step 5)
+
+| Area | File | Catatan |
+|---|---|---|
+| Kontrak compositor | `shared/.../domain/render/PhotoCompositor.kt` | `commonMain`; vendor-neutral, tanpa Bitmap/Canvas |
+| Use case render | `shared/.../domain/usecase/RenderSessionUseCase.kt` | JPG ditulis SEBELUM asset/`DONE`; gagal → `FAILED` tanpa menyentuh ORIGINAL |
+| Compositor nyata | `androidApp/.../data/image/BitmapPhotoCompositor.kt` | `inSampleSize`, EXIF orientation, center-crop COVER, atomic write (`.part` → rename), IO dispatcher, recycle bitmap |
+| Frame DAO + entity | `androidApp/.../data/db/` (`FrameDao`, `FrameEntity`) | tabel `frames` + `frame_slots` |
+| Migrasi DB | `androidApp/.../data/db/AppDatabase.kt` | **v1→v2** additive, `MIGRATION_1_2`, tanpa destructive fallback |
+| FrameRepository impl | `androidApp/.../data/repository/FrameRepositoryImpl.kt` | aktivasi satu frame (deactivate-all lalu activate) |
+| CameraX adapter | `androidApp/.../data/camera/CameraXController.kt` | kamera BAWAAN saja; `isVendorVerified=false`; bukan driver DSLR |
+| Dependency | `gradle/libs.versions.toml` | exifinterface 1.4.2, camerax 1.7.0 (diverifikasi maven-metadata) |
+| Test | `commonTest/.../domain/usecase/RenderSessionUseCaseTest.kt` (+`FakePhotoCompositor`) | 4 test urutan render + kegagalan |
+
+> **Batas hardware (AGENTS.md):** `BitmapPhotoCompositor` bekerja dengan ORIGINAL
+> di disk dan tidak pernah menghapusnya. `CameraXController` hanya mengendalikan
+> kamera bawaan tablet — **bukan DSLR**. Integrasi DSLR/sublimasi tetap DIBLOKIR.
+> `CameraXController` belum dipasang ke DI (butuh `LifecycleOwner` dari Activity);
+> wiring itu menyusul bersama preview live-view.
+
+---
+
 | Area | Status | Catatan |
 |---|---|---|
-| `FrameRepository` impl | BELUM | Kontrak ada; entity frame/slot/element belum dibuat |
 | `RemoteSyncDataSource` impl | BELUM | Butuh URL/bucket/RLS backend (belum ditetapkan di SRS §16) |
-| Compositor / JPG encoder | BELUM | `Bitmap`/`Canvas` di `:androidApp` |
 | GIF / MP4 generator | BELUM | Derivatif, opsional |
 | QR generator | BELUM | Library QR Android |
-| CameraX adapter | BELUM | Kontrak + fake sudah ada |
-| Adapter kamera nyata | DIBLOKIR | Butuh model DSLR + firmware + SDK resmi |
+| Adapter kamera DSLR nyata | DIBLOKIR | Butuh model DSLR + firmware + SDK resmi |
 | Adapter printer nyata | DIBLOKIR | Butuh model printer + media size + uji cetak |
 
 ### 3.1 Presentation minimal — SELESAI (ARCHITECTURE_SESSION §12 step 4)
@@ -161,10 +180,10 @@ $env:KOTLIN_DAEMON_JVMARGS='-Xmx800m -XX:MaxMetaspaceSize=320m'
 ### Hasil verifikasi terakhir (nyata, bukan asumsi)
 | Perintah | Hasil |
 |---|---|
-| `:androidApp:kspDebugKotlin` | lolos (Room codegen berjalan) |
+| `:androidApp:kspDebugKotlin` | lolos (Room codegen + frame entity berjalan) |
 | `:androidApp:compileDebugKotlin` | BUILD SUCCESSFUL |
-| `:androidApp:assembleDebug` | BUILD SUCCESSFUL, `androidApp-debug.apk` **14,25 MB** |
-| `:shared:testAndroidHostTest` | **39 test, 0 gagal, 0 error** (35 domain + 4 presentation) |
+| `:androidApp:assembleDebug` | BUILD SUCCESSFUL, `androidApp-debug.apk` **16,29 MB** |
+| `:shared:testAndroidHostTest` | **43 test, 0 gagal, 0 error** (39 sebelumnya + 4 render) |
 
 ### Catatan lingkungan (bukan masalah kode)
 - Kotlin daemon dengan heap default 3072 MB gagal start di mesin ini

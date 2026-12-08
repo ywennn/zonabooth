@@ -1,9 +1,13 @@
 package com.example.androw.data.db
 
+import com.example.androw.data.db.entity.FrameEntity
+import com.example.androw.data.db.entity.FrameSlotEntity
 import com.example.androw.data.db.entity.PrintJobEntity
 import com.example.androw.data.db.entity.SessionAssetEntity
 import com.example.androw.data.db.entity.SessionEntity
 import com.example.androw.data.db.entity.SyncJobEntity
+import com.example.androw.domain.model.Frame
+import com.example.androw.domain.model.FrameSlot
 import com.example.androw.domain.model.PrintJob
 import com.example.androw.domain.model.Session
 import com.example.androw.domain.model.SessionAsset
@@ -121,5 +125,53 @@ internal object EntityMappers {
         completedAt = completedAt,
         errorMessage = errorMessage,
         retryCount = retryCount,
+    )
+
+    // --- Frames ---
+
+    fun Frame.toEntity(): FrameEntity = FrameEntity(
+        id = id,
+        name = name,
+        version = version,
+        width = width,
+        height = height,
+        dpi = dpi,
+        backgroundPath = backgroundPath,
+        isActive = isActive,
+    )
+
+    fun FrameEntity.toDomain(): Frame = Frame(
+        id = id,
+        name = name,
+        version = version,
+        width = width,
+        height = height,
+        dpi = dpi,
+        backgroundPath = backgroundPath,
+        isActive = isActive,
+    )
+
+    fun FrameSlot.toEntity(): FrameSlotEntity = FrameSlotEntity(
+        id = id,
+        frameId = frameId,
+        index = index,
+        x = x,
+        y = y,
+        width = width,
+        height = height,
+        rotation = rotation,
+        scale = scale,
+    )
+
+    fun FrameSlotEntity.toDomain(): FrameSlot = FrameSlot(
+        id = id,
+        frameId = frameId,
+        index = index,
+        x = x,
+        y = y,
+        width = width,
+        height = height,
+        rotation = rotation,
+        scale = scale,
     )
 }
