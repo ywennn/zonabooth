@@ -4,9 +4,9 @@ Laporan progres implementasi aplikasi fotobooth Android-native (Kotlin) berdasar
 SRS + `ARCHITECTURE_SESSION.md`. Dicocokkan dengan file nyata di repositori dan hasil
 build/test aktual (bukan perkiraan).
 
-- **Total test:** 43 — **0 gagal** (`:shared:testAndroidHostTest`)
+- **Total test:** 53 — **0 gagal** (`:shared:testAndroidHostTest`)
 - **APK debug:** `androidApp-debug.apk` 16,29 MB (`:androidApp:assembleDebug` BUILD SUCCESSFUL)
-- **Commit:** 3 (`cccb76b` → `9d096ad` → `cdc3145`), tersinkron GitHub `ywennn/zonabooth`
+- **Commit:** 5 (`cccb76b` → `9d096ad` → `cdc3145` → `0060e77` → `d42869d`), tersinkron GitHub `ywennn/zonabooth`
 - **Toolchain terkunci:** AGP 9.3.1, Kotlin 2.4.21, compileSdk 37, minSdk 24
 
 ---
@@ -66,21 +66,44 @@ Status: **SELESAI**
 
 ---
 
-## 3. Presentation Minimal (ARCHITECTURE_SESSION §12 langkah 4)
+## 3. Design System + Alur Pengunjung Lengkap (skill UI)
 
 Status: **SELESAI**
 
-- **ViewModel** (`presentation/PhotoboothViewModel.kt`, di `commonMain`):
-  state UI (`route`/`session`/`photoCount`/`capturedCount`/`busy`/`error`);
-  scope di-inject agar testable dengan `TestScope`;
-  **connect kamera saat mulai sesi** (ARSitektur §3) dan disconnect saat selesai.
-- **Screen Compose Material3** (`presentation/PhotoboothScreen.kt`):
-  tiga layar — **Welcome** (mulai sesi), **Mode Operator** (terpisah dari alur pengunjung),
-  **Capture** (hitung `n / target`, ambil foto, tombol Selesai).
-- **Wiring**: `App(viewModel)` menerima VM via constructor; `MainActivity` membuat VM
-  lewat `viewModelFactory` + `AppContainer`; tambah dependency
-  `lifecycle-viewmodel-compose` + `runtime-compose`.
-- Saat ini memakai **FakeCameraController**; adapter kamera nyata belum dipasang ke UI.
+Skill `ui-anti-ai-slop` / `SKILL-ui-modern-photobooth` diterapkan sebagai lapisan
+`core/designsystem/`, bukan warna hardcoded di layar.
+
+- **`Tokens.kt`** — warna, spasi (grid 8 pt), radius, tipografi, target sentuh
+  minimum 64 dp.
+- **`Theme.kt`** — `PhotoboothTheme` menyediakan token lewat `CompositionLocal`.
+- **`Buttons.kt`** — `PrimaryActionButton` (varian besar untuk kiosk),
+  `SecondaryActionButton`, `TextActionButton`, `OperatorHardwareKey`.
+- **`Motion.kt`** — durasi/easing standar + `PressScale` (feedback tekan).
+- **`StatusComponents.kt`** — `ProgressDots` (indikator jumlah foto),
+  `StatusBanner`, `EmptyState`, `LoadingOverlay`.
+- **`ClickableKiosk.kt`** — modifier klik/tekan dengan target sentuh kiosk dan
+  guard agar tidak dobel-tap saat `busy`.
+
+Alur pengunjung (`presentation/PhotoboothViewModel.kt` + `PhotoboothScreen.kt`):
+
+`Welcome → FrameSelect → Capture → Review → Rendering → Result → Welcome`
+
+- **FrameSelect** — menampilkan satu frame aktif (FR-090) via
+  `LoadActiveFrameUseCase`; gagal bila tidak ada frame / slot kosong.
+- **Capture** — hitung `n / target` dengan `ProgressDots`, tombol ambil + batal.
+- **Review** — pratinjau jumlah foto, **retake per foto** (membuang satu shot).
+- **Rendering** — memanggil `RenderSessionUseCase`; transisi domain
+  `REVIEW → RENDERING`.
+- **Result** — path JPG hasil render + tombol selesai mengembalikan ke Welcome.
+- **Operator** — layar terpisah (FR-004): alur pengunjung tidak pernah
+  menyentuh pengaturan.
+
+> Temuan nyata saat test: setelah shot terakhir, sesi **harus** di-transisi
+> `CAPTURING → REVIEW`, kalau tidak `REVIEW → RENDERING` ditolak state machine.
+> Sudah diperbaiki di ViewModel dan dikunci oleh test.
+
+- **Wiring**: `App(viewModel)` dibungkus `PhotoboothTheme`; `MainActivity`
+  membuat VM lewat `viewModelFactory` + `AppContainer`.
 
 ---
 
