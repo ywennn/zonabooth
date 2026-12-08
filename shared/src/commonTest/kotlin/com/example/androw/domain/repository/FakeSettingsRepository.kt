@@ -32,6 +32,9 @@ class FakeSettingsRepository : SettingsRepository {
 
     override suspend fun setPinHash(hash: String?): Result<Unit> {
         pinHash = hash
+        // Keep BoothSettings in sync so pinHash lookups match the real
+        // SettingsRepositoryImpl contract (which mirrors the stored hash).
+        _settings.value = _settings.value.copy(pinHash = hash)
         return Result.success(Unit)
     }
 
