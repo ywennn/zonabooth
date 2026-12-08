@@ -1,14 +1,17 @@
 package com.example.androw.presentation
 
 import androidx.lifecycle.ViewModel
+import com.example.androw.domain.hardware.CameraController
+import com.example.androw.domain.model.DeviceConfig
 import com.example.androw.domain.model.Session
 import com.example.androw.domain.model.SessionStatus
-import com.example.androw.domain.model.DeviceConfig
 import com.example.androw.domain.repository.SettingsRepository
-import com.example.androw.domain.hardware.CameraController
+import com.example.androw.domain.session.SessionManager
 import com.example.androw.domain.usecase.CaptureShotsUseCase
 import com.example.androw.domain.usecase.CreateSessionUseCase
+import com.example.androw.domain.usecase.LoadActiveFrameUseCase
 import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
+import com.example.androw.domain.usecase.RenderSessionUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,25 +20,25 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
- * Minimal presentation state for the visitor capture flow (ARCHITECTURE_SESSION
- * Â§12 step 4). Deliberately small: it wires the existing domain use cases to a
- * handful of UI states so the end-to-end session flow is observable before any
- * real hardware or rendering exists.
+ * Visitor capture flow (SKILL-ui-modern-photobooth §7.1):
+ * Welcome -> FrameSelect -> Capture -> Review -> Rendering -> Result -> Welcome.
  *
- * Business rules stay in the domain layer; this class only translates use-case
- * results into [UiState] and dispatches user intents.
+ * The route is the UI projection of the domain session state machine; the
+ * ViewModel never invents a transition that the domain does not allow. Business
+ * rules stay in the domain layer.
  */
 class PhotoboothViewModel(
     private val camera: CameraController,
     private val createSession: CreateSessionUseCase,
     private val captureShots: CaptureShotsUseCase,
     private val recordCapturedPhoto: RecordCapturedPhotoUseCase,
+    private val renderSession: RenderSessionUseCase,
+    private val loadActiveFrame: LoadActiveFrameUseCase,
+    private val sessionManager: SessionManager,
     private val settingsRepository: SettingsRepository,
     /**
-     * Coroutine scope for user-initiated work. Injected rather than created inside
-     * the class so tests can supply a [kotlinx.coroutines.test.TestScope] and drive
-     * the flow deterministically, while the Android composition root supplies the
-     * ViewModel scope.
+     * Coroutine scope for user-initiated work. Injected so tests can supply a
+     * TestScope and drive the flow deterministically.
      */
     private val scope: CoroutineScope,
 ) : ViewModel() {
@@ -43,14 +46,22 @@ class PhotoboothViewModel(
     sealed interface Route {
         data object Welcome : Route
         data object Operator : Route
+        data object FrameSelect : Route
         data object Capture : Route
+        data object Review : Route
+        data object Rendering : Route
+        data object Result : Route
     }
 
     data class UiState(
         val route: Route = Route.Welcome,
         val session: Session? = null,
+        val frameId: String? = null,
         val photoCount: Int = 4,
         val capturedCount: Int = 0,
+        val capturedPaths: List<String> = emptyList(),
+        val renderedPath: String? = null,
+        val countdownSeconds: Int = 3,
         val busy: Boolean = false,
         val error: String? = null,
     )
@@ -58,7 +69,7 @@ class PhotoboothViewModel(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
-    /** Navigates the operator to the operator-only dashboard. */
+    /** Navigates the operator to the operator-only surface (after PIN gate). */
     fun openOperator() {
         _state.update { it.copy(route = Route.Operator, error = null) }
     }
@@ -68,12 +79,28 @@ class PhotoboothViewModel(
         _state.update { it.copy(route = Route.Welcome, error = null) }
     }
 
+    /** Opens the frame picker (skill §7.1: one decision per screen). */
+    fun openFrameSelect() {
+        _state.update { it.copy(route = Route.FrameSelect, error = null) }
+    }
+
+    /** Confirms the chosen frame and moves to the capture step. */
+    fun confirmFrame(frameId: String) {
+        _state.update { it.copy(frameId = frameId, route = Route.Capture, error = null) }
+    }
+
     /**
-     * Starts a new visitor session and immediately moves it to CAPTURING.
-     * The session row is persisted before the first shot so a crash mid-capture
-     * is recoverable (SRS Â§10.1).
+     * Starts a visitor session: connects the camera, persists the session row, and
+     * moves to CAPTURING. The row is written before the first shot so a crash
+     * mid-capture stays recoverable (SRS §10.1).
      */
-    fun startSession(boothId: String, frameId: String) {
+    fun startSession(boothId: String) {
+        val frameId = _state.value.frameId
+        if (frameId == null) {
+            _state.update { it.copy(error = "Belum memilih frame") }
+            return
+        }
+
         scope.launch {
             val settings = settingsRepository.getSettings()
             _state.update {
@@ -81,14 +108,16 @@ class PhotoboothViewModel(
                     busy = true,
                     error = null,
                     photoCount = settings.photoCount,
+                    countdownSeconds = settings.countdownSeconds,
                     capturedCount = 0,
+                    capturedPaths = emptyList(),
+                    renderedPath = null,
                 )
             }
 
-            // Connect the active camera before the first shot. ARCHITECTURE_SESSION
-            // §3: the camera must be ready before capture; a failed connect surfaces
-            // to the operator and aborts the session start (no session row is left
-            // dangling in CAPTURING with no way to capture).
+            // The camera must be ready before capture (ARCHITECTURE_SESSION §3); a
+            // failed connect aborts the start so no session is left in CAPTURING
+            // with no way to capture.
             val connected = camera.connect(DeviceConfig(cameraMode = settings.cameraMode))
             if (connected.isFailure) {
                 _state.update {
@@ -100,21 +129,23 @@ class PhotoboothViewModel(
                 return@launch
             }
 
-            val session = Session(boothId = boothId, frameId = frameId)
-            val created = createSession.invoke(session)
+            val created = createSession.invoke(Session(boothId = boothId, frameId = frameId))
             if (created.isFailure) {
                 _state.update {
-                    it.copy(busy = false, error = created.exceptionOrNull()?.message ?: "Gagal membuat sesi")
+                    it.copy(
+                        busy = false,
+                        error = created.exceptionOrNull()?.message ?: "Gagal membuat sesi",
+                    )
                 }
                 return@launch
             }
-            _state.update { it.copy(busy = false, session = created.getOrNull(), route = Route.Capture) }
+            _state.update { it.copy(busy = false, session = created.getOrNull()) }
         }
     }
 
     /**
-     * Captures the next shot through the vendor-neutral camera contract and
-     * records it as a LOCAL_ONLY asset before anything else touches the file.
+     * Captures the next shot and records it as a LOCAL_ONLY asset before anything
+     * else touches the file (FR-026).
      */
     fun captureNextShot() {
         val session = _state.value.session ?: return
@@ -152,27 +183,119 @@ class PhotoboothViewModel(
             }
 
             val newCount = shotIndex + 1
-            _state.update { it.copy(busy = false, capturedCount = newCount) }
+            // All shots captured -> the domain session moves to REVIEW before the
+            // visitor can render (state machine: CAPTURING -> REVIEW -> RENDERING).
+            if (newCount >= _state.value.photoCount) {
+                sessionManager.transition(session.id, SessionStatus.REVIEW)
+            }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    capturedCount = newCount,
+                    capturedPaths = it.capturedPaths + result.localPath,
+                    route = if (newCount >= it.photoCount) Route.Review else it.route,
+                )
+            }
+        }
+    }
+
+    /** Retakes one shot: drops that photo and returns to capture for that index. */
+    fun retakeShot(index: Int) {
+        val paths = _state.value.capturedPaths
+        if (index < 0 || index >= paths.size) return
+        _state.update {
+            it.copy(
+                capturedPaths = paths.filterIndexed { i, _ -> i != index },
+                capturedCount = (it.capturedCount - 1).coerceAtLeast(0),
+                route = Route.Capture,
+                error = null,
+            )
         }
     }
 
     /**
-     * Finishes the session by transitioning it to DONE once the target number of
-     * shots has been captured.
+     * Renders the composited JPG from the captured originals. The rendered file is
+     * written before the visitor sees the Result screen, so a later print/upload
+     * failure cannot lose it (FR-116).
+     */
+    fun renderResult() {
+        val session = _state.value.session ?: return
+        val paths = _state.value.capturedPaths
+        if (paths.isEmpty()) {
+            _state.update { it.copy(error = "Belum ada foto untuk dirender") }
+            return
+        }
+
+        scope.launch {
+            _state.update { it.copy(busy = true, error = null, route = Route.Rendering) }
+
+            val frame = loadActiveFrame.invoke()
+            if (frame.isFailure) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        route = Route.Review,
+                        error = frame.exceptionOrNull()?.message ?: "Frame tidak tersedia",
+                    )
+                }
+                return@launch
+            }
+
+            val rendered = renderSession.invoke(
+                session = session,
+                photoPaths = paths,
+                frame = frame.getOrThrow(),
+                outputPath = renderedPathFor(session.id),
+            )
+            if (rendered.isFailure) {
+                _state.update {
+                    it.copy(
+                        busy = false,
+                        route = Route.Review,
+                        error = rendered.exceptionOrNull()?.message ?: "Gagal merender hasil",
+                    )
+                }
+                return@launch
+            }
+
+            _state.update {
+                it.copy(
+                    busy = false,
+                    renderedPath = rendered.getOrThrow().localPath,
+                    route = Route.Result,
+                )
+            }
+        }
+    }
+
+    /**
+     * Ends the visitor session and returns to Welcome (FR-004). The camera is
+     * disconnected; the session row and rendered JPG stay on disk.
      */
     fun finishSession() {
-        val session = _state.value.session ?: return
         scope.launch {
             _state.update { it.copy(busy = true) }
             camera.disconnect()
-            // The capture use case already advanced the session via the manager;
-            // here we only surface the final state for the summary screen.
-            val current = _state.value.session?.copy(status = SessionStatus.CAPTURING)
-            _state.update { it.copy(busy = false, session = current, route = Route.Welcome) }
+            _state.update {
+                it.copy(
+                    busy = false,
+                    route = Route.Welcome,
+                    session = null,
+                    frameId = null,
+                    capturedCount = 0,
+                    capturedPaths = emptyList(),
+                    renderedPath = null,
+                    error = null,
+                )
+            }
         }
     }
 
     fun clearError() {
         _state.update { it.copy(error = null) }
     }
+
+    /** Deterministic rendered-JPG path for a session (SRS §5.1 layout). */
+    private fun renderedPathFor(sessionId: String): String =
+        "sessions/$sessionId/rendered/final.jpg"
 }

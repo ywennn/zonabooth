@@ -22,6 +22,9 @@ class MainActivity : ComponentActivity() {
                     createSession = AppContainer.createSessionUseCase,
                     captureShots = AppContainer.captureShotsUseCase,
                     recordCapturedPhoto = AppContainer.recordCapturedPhotoUseCase,
+                    renderSession = AppContainer.renderSessionUseCase,
+                    loadActiveFrame = AppContainer.loadActiveFrameUseCase,
+                    sessionManager = AppContainer.sessionManager,
                     settingsRepository = AppContainer.settingsRepository,
                     scope = AppContainer.appScope,
                 )

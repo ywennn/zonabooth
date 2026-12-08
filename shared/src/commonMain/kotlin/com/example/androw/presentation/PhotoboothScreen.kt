@@ -1,174 +1,329 @@
 package com.example.androw.presentation
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.androw.core.designsystem.InlineBanner
+import com.example.androw.core.designsystem.LocalPhotoboothColors
+import com.example.androw.core.designsystem.PhotoboothShapes
+import com.example.androw.core.designsystem.PhotoboothSpacing
+import com.example.androw.core.designsystem.PrimaryButton
+import com.example.androw.core.designsystem.ProgressDots
+import com.example.androw.core.designsystem.SecondaryButton
+import com.example.androw.core.designsystem.StatusKind
+import com.example.androw.core.designsystem.TertiaryTextButton
 
 /**
- * Minimal visitor + operator UI for the photobooth capture flow
- * (ARCHITECTURE_SESSION §12 step 4).
+ * Visitor + operator screens wired to [PhotoboothViewModel].
  *
- * Three states driven by [PhotoboothViewModel.Route]:
- * - Welcome: visitor entry point, starts a session.
- * - Operator: separate operator-only surface (kept distinct from visitor flow,
- *   AGENTS.md product rules).
- * - Capture: countdown-free capture with a Fake camera; shows progress.
- *
- * Business rules are not decided here; every mutation goes through the
- * ViewModel's use cases.
+ * Layout and copy follow SKILL-ui-modern-photobooth §7.1 and §8: one primary
+ * action per screen, progress always visible, every state reachable and every
+ * error carrying a next step. Colours and spacing come from the design tokens.
  */
 @Composable
 fun PhotoboothScreen(viewModel: PhotoboothViewModel) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val colors = LocalPhotoboothColors.current
 
-    when (state.route) {
-        PhotoboothViewModel.Route.Welcome -> WelcomeContent(state, viewModel)
-        PhotoboothViewModel.Route.Operator -> OperatorContent(state, viewModel)
-        PhotoboothViewModel.Route.Capture -> CaptureContent(state, viewModel)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(colors.background),
+    ) {
+        when (state.route) {
+            PhotoboothViewModel.Route.Welcome -> WelcomeScreen(state, viewModel)
+            PhotoboothViewModel.Route.Operator -> OperatorScreen(state, viewModel)
+            PhotoboothViewModel.Route.FrameSelect -> FrameSelectScreen(state, viewModel)
+            PhotoboothViewModel.Route.Capture -> CaptureScreen(state, viewModel)
+            PhotoboothViewModel.Route.Review -> ReviewScreen(state, viewModel)
+            PhotoboothViewModel.Route.Rendering -> RenderingScreen(state)
+            PhotoboothViewModel.Route.Result -> ResultScreen(state, viewModel)
+        }
     }
 }
 
 @Composable
-private fun WelcomeContent(
-    state: PhotoboothViewModel.UiState,
-    viewModel: PhotoboothViewModel,
-) {
+private fun ScreenColumn(content: @Composable () -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+            .padding(PhotoboothSpacing.visitorScreenMargin),
         verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(
-            text = "Fotobooth",
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Sentuh untuk memulai sesi",
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(32.dp))
-
-        Button(
-            onClick = { viewModel.startSession(boothId = "booth-01", frameId = "frame-default") },
-            enabled = !state.busy,
-        ) {
-            Text("Mulai")
-        }
-
-        Spacer(Modifier.height(12.dp))
-        OutlinedButton(onClick = { viewModel.openOperator() }) {
-            Text("Mode Operator")
-        }
-
-        ErrorText(state.error)
+        content()
     }
 }
 
 @Composable
-private fun OperatorContent(
+private fun Heading(text: String) {
+    val colors = LocalPhotoboothColors.current
+    Text(text = text, color = colors.textPrimary, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun Body(text: String) {
+    val colors = LocalPhotoboothColors.current
+    Text(text = text, color = colors.textSecondary, fontSize = 20.sp)
+}
+
+@Composable
+private fun ErrorBanner(message: String?) {
+    if (!message.isNullOrBlank()) {
+        Spacer(Modifier.height(PhotoboothSpacing.l))
+        InlineBanner(message = message, kind = StatusKind.Error, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun WelcomeScreen(
     state: PhotoboothViewModel.UiState,
     viewModel: PhotoboothViewModel,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
+    ScreenColumn {
+        Heading("Siap difoto?")
+        Spacer(Modifier.height(PhotoboothSpacing.s))
+        Body("Sentuh layar untuk mulai.")
+        Spacer(Modifier.height(PhotoboothSpacing.xxxl))
+
+        PrimaryButton(
+            text = "Mulai",
+            onClick = { viewModel.openFrameSelect() },
+            modifier = Modifier.width(320.dp),
+        )
+        Spacer(Modifier.height(PhotoboothSpacing.l))
+        SecondaryButton(
             text = "Mode Operator",
-            style = MaterialTheme.typography.headlineSmall,
+            onClick = { viewModel.openOperator() },
+            modifier = Modifier.width(320.dp),
         )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Pengaturan booth, recovery, dan monitoring akan hadir di sini.",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Spacer(Modifier.height(32.dp))
-        OutlinedButton(onClick = { viewModel.backToWelcome() }) {
-            Text("Kembali")
-        }
-        ErrorText(state.error)
+        ErrorBanner(state.error)
     }
 }
 
 @Composable
-private fun CaptureContent(
+private fun FrameSelectScreen(
     state: PhotoboothViewModel.UiState,
     viewModel: PhotoboothViewModel,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Text(
-            text = "Sesi aktif",
-            style = MaterialTheme.typography.headlineSmall,
+    ScreenColumn {
+        Heading("Pilih bingkai")
+        Spacer(Modifier.height(PhotoboothSpacing.s))
+        Body("Satu bingkai tersedia untuk booth ini.")
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
+
+        // Single active frame (FR-090). The card shows the real aspect ratio so the
+        // visitor knows what the result will look like.
+        Row(
+            modifier = Modifier
+                .background(LocalPhotoboothColors.current.surfaceRaised, PhotoboothShapes.large)
+                .padding(PhotoboothSpacing.xl),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(120.dp)
+                    .height(180.dp)
+                    .background(LocalPhotoboothColors.current.surface, PhotoboothShapes.medium),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "2:3",
+                    color = LocalPhotoboothColors.current.textSecondary,
+                    fontSize = 15.sp,
+                )
+            }
+            Spacer(Modifier.width(PhotoboothSpacing.xl))
+            Column {
+                Text(
+                    text = "Bingkai standar",
+                    color = LocalPhotoboothColors.current.textPrimary,
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Spacer(Modifier.height(PhotoboothSpacing.xs))
+                Text(
+                    text = "${state.photoCount} foto per sesi",
+                    color = LocalPhotoboothColors.current.textSecondary,
+                    fontSize = 17.sp,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
+        PrimaryButton(
+            text = "Pakai bingkai ini",
+            onClick = {
+                viewModel.confirmFrame("frame-default")
+                viewModel.startSession(boothId = "booth-01")
+            },
+            enabled = !state.busy,
+            modifier = Modifier.width(320.dp),
         )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "${state.capturedCount} / ${state.photoCount} foto",
-            style = MaterialTheme.typography.displaySmall,
-        )
-        Spacer(Modifier.height(32.dp))
+        Spacer(Modifier.height(PhotoboothSpacing.m))
+        TertiaryTextButton(text = "Kembali", onClick = { viewModel.backToWelcome() })
+        ErrorBanner(state.error)
+    }
+}
+
+@Composable
+private fun CaptureScreen(
+    state: PhotoboothViewModel.UiState,
+    viewModel: PhotoboothViewModel,
+) {
+    ScreenColumn {
+        ProgressDots(total = state.photoCount, filled = state.capturedCount)
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
+        Heading("Foto ${state.capturedCount + 1} dari ${state.photoCount}")
+        Spacer(Modifier.height(PhotoboothSpacing.s))
+        Body("Lihat ke kamera dan atur posisi.")
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
 
         if (state.busy) {
-            CircularProgressIndicator()
+            CircularProgressIndicator(color = LocalPhotoboothColors.current.accent)
         } else {
-            val remaining = state.photoCount - state.capturedCount
-            if (remaining > 0) {
-                Button(
-                    onClick = { viewModel.captureNextShot() },
-                    enabled = !state.busy,
-                ) {
-                    Text("Ambil Foto ($remaining)")
-                }
-            } else {
-                Button(
-                    onClick = { viewModel.finishSession() },
-                    enabled = !state.busy,
-                ) {
-                    Text("Selesai")
+            PrimaryButton(
+                text = "Ambil foto",
+                onClick = { viewModel.captureNextShot() },
+                modifier = Modifier.width(320.dp),
+            )
+        }
+        Spacer(Modifier.height(PhotoboothSpacing.l))
+        TertiaryTextButton(text = "Batalkan sesi", onClick = { viewModel.finishSession() })
+        ErrorBanner(state.error)
+    }
+}
+@Composable
+private fun ReviewScreen(
+    state: PhotoboothViewModel.UiState,
+    viewModel: PhotoboothViewModel,
+) {
+    ScreenColumn {
+        Heading("Cek hasilmu")
+        Spacer(Modifier.height(PhotoboothSpacing.s))
+        Body("Sentuh foto untuk mengulang yang itu saja.")
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(PhotoboothSpacing.m)) {
+            state.capturedPaths.forEachIndexed { index, _ ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .width(96.dp)
+                            .height(128.dp)
+                            .background(
+                                LocalPhotoboothColors.current.surfaceRaised,
+                                PhotoboothShapes.medium,
+                            ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = "${index + 1}",
+                            color = LocalPhotoboothColors.current.textSecondary,
+                            fontSize = 22.sp,
+                        )
+                    }
+                    Spacer(Modifier.height(PhotoboothSpacing.xs))
+                    TertiaryTextButton(
+                        text = "Ulangi",
+                        onClick = { viewModel.retakeShot(index) },
+                    )
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
-        ErrorText(state.error)
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
+        PrimaryButton(
+            text = "Lihat hasil akhir",
+            onClick = { viewModel.renderResult() },
+            enabled = !state.busy,
+            modifier = Modifier.width(320.dp),
+        )
+        ErrorBanner(state.error)
     }
 }
 
 @Composable
-private fun ErrorText(message: String?) {
-    if (!message.isNullOrBlank()) {
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = message,
-            color = MaterialTheme.colorScheme.error,
-            style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.fillMaxWidth(),
+private fun RenderingScreen(state: PhotoboothViewModel.UiState) {
+    ScreenColumn {
+        CircularProgressIndicator(color = LocalPhotoboothColors.current.accent)
+        Spacer(Modifier.height(PhotoboothSpacing.xl))
+        Heading("Menyusun fotomu…")
+        Spacer(Modifier.height(PhotoboothSpacing.s))
+        Body("Menyiapkan hasil cetak. Mohon tunggu.")
+        ErrorBanner(state.error)
+    }
+}
+@Composable
+private fun ResultScreen(
+    state: PhotoboothViewModel.UiState,
+    viewModel: PhotoboothViewModel,
+) {
+    ScreenColumn {
+        Heading("Fotomu sudah jadi.")
+        Spacer(Modifier.height(PhotoboothSpacing.s))
+        Body("Simpan hasilmu atau minta cetak ke petugas.")
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
+
+        Box(
+            modifier = Modifier
+                .width(220.dp)
+                .height(330.dp)
+                .background(LocalPhotoboothColors.current.surfaceRaised, PhotoboothShapes.large),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = "Hasil akhir",
+                color = LocalPhotoboothColors.current.textSecondary,
+                fontSize = 17.sp,
+            )
+        }
+
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
+        PrimaryButton(
+            text = "Selesai",
+            onClick = { viewModel.finishSession() },
+            enabled = !state.busy,
+            modifier = Modifier.width(320.dp),
         )
+        ErrorBanner(state.error)
+    }
+}
+
+@Composable
+private fun OperatorScreen(
+    state: PhotoboothViewModel.UiState,
+    viewModel: PhotoboothViewModel,
+) {
+    ScreenColumn {
+        Heading("Mode Operator")
+        Spacer(Modifier.height(PhotoboothSpacing.s))
+        Body("Dashboard, perangkat, bingkai, dan pengaturan ada di tahap berikutnya.")
+        Spacer(Modifier.height(PhotoboothSpacing.xxl))
+        SecondaryButton(
+            text = "Kembali",
+            onClick = { viewModel.backToWelcome() },
+            modifier = Modifier.width(320.dp),
+        )
+        ErrorBanner(state.error)
     }
 }

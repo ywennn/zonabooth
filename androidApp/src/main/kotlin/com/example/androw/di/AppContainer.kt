@@ -21,8 +21,10 @@ import com.example.androw.domain.repository.SyncQueue
 import com.example.androw.domain.session.SessionManager
 import com.example.androw.domain.usecase.CaptureShotsUseCase
 import com.example.androw.domain.usecase.CreateSessionUseCase
+import com.example.androw.domain.usecase.LoadActiveFrameUseCase
 import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
 import com.example.androw.domain.usecase.RenderSessionUseCase
+import com.example.androw.domain.usecase.AuthenticateOperatorUseCase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -79,6 +81,14 @@ object AppContainer {
 
     val renderSessionUseCase: RenderSessionUseCase by lazy {
         RenderSessionUseCase(compositor, sessionRepository, sessionManager)
+    }
+
+    val loadActiveFrameUseCase: LoadActiveFrameUseCase by lazy {
+        LoadActiveFrameUseCase(frameRepository)
+    }
+
+    val authenticateOperatorUseCase: AuthenticateOperatorUseCase by lazy {
+        AuthenticateOperatorUseCase(settingsRepository)
     }
 
     val settingsRepository: SettingsRepository by lazy {
