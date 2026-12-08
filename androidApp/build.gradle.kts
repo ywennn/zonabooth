@@ -1,3 +1,4 @@
+import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -5,6 +6,31 @@ plugins {
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.ksp)
 }
+
+/**
+ * Supabase configuration is read from local.properties, which is gitignored
+ * (see .gitignore). Nothing secret is ever committed or hardcoded:
+ *
+ *   SUPABASE_URL=https://<project>.supabase.co
+ *   SUPABASE_ANON_KEY=<anon/publishable key>
+ *
+ * Only the anon key belongs in the app. A service-role/admin key must never be
+ * placed here or anywhere else in the APK (SRS section 5.3, backend-sync skill).
+ *
+ * When the values are absent the app builds normally and runs fully offline:
+ * the remote adapter stays disabled instead of crashing.
+ */
+val localProperties = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.exists()) {
+        file.inputStream().use { stream -> load(stream) }
+    }
+}
+
+fun localOrEmpty(key: String): String = (localProperties.getProperty(key) ?: "").trim()
+
+val supabaseUrl: String = localOrEmpty("SUPABASE_URL")
+val supabaseAnonKey: String = localOrEmpty("SUPABASE_ANON_KEY")
 
 kotlin {
     compilerOptions {
@@ -59,6 +85,11 @@ android {
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"
+
+        // Injected from local.properties (gitignored). Empty when not configured,
+        // which keeps the app fully functional offline.
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
     }
     packaging {
         resources {
@@ -80,5 +111,6 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }

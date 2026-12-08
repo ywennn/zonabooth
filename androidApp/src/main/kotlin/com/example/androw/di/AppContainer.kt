@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.example.androw.data.db.AppDatabase
 import com.example.androw.data.file.SessionStorage
 import com.example.androw.data.image.BitmapPhotoCompositor
+import com.example.androw.data.remote.SupabaseRemoteSyncDataSource
 import com.example.androw.data.repository.FrameRepositoryImpl
 import com.example.androw.data.repository.PrintJobRepositoryImpl
 import com.example.androw.data.repository.SessionRepositoryImpl
@@ -17,12 +18,14 @@ import com.example.androw.domain.hardware.PrinterController
 import com.example.androw.domain.render.PhotoCompositor
 import com.example.androw.domain.repository.FrameRepository
 import com.example.androw.domain.repository.PrintJobRepository
+import com.example.androw.domain.repository.RemoteSyncDataSource
 import com.example.androw.domain.repository.SessionRepository
 import com.example.androw.domain.repository.SettingsRepository
 import com.example.androw.domain.repository.SyncQueue
 import com.example.androw.domain.session.SessionManager
 import com.example.androw.domain.usecase.CaptureShotsUseCase
 import com.example.androw.domain.usecase.CreateSessionUseCase
+import com.example.androw.domain.usecase.DrainSyncQueueUseCase
 import com.example.androw.domain.usecase.EnqueueUploadUseCase
 import com.example.androw.domain.usecase.LoadActiveFrameUseCase
 import com.example.androw.domain.usecase.PrintAssetUseCase
@@ -135,6 +138,20 @@ object AppContainer {
 
     val enqueueUploadUseCase: EnqueueUploadUseCase by lazy {
         EnqueueUploadUseCase(syncQueue, sessionRepository)
+    }
+
+    /**
+     * Remote backend adapter (Supabase, Tahap 8). Keys come from local.properties
+     * via BuildConfig and are empty when not configured, in which case every call
+     * fails cleanly and the outbox keeps its jobs as PENDING — the booth stays
+     * fully usable offline (SRS §5.2, §5.3).
+     */
+    val remoteSyncDataSource: RemoteSyncDataSource by lazy {
+        SupabaseRemoteSyncDataSource()
+    }
+
+    val drainSyncQueueUseCase: DrainSyncQueueUseCase by lazy {
+        DrainSyncQueueUseCase(syncQueue, sessionRepository, remoteSyncDataSource)
     }
 
     val createSessionUseCase: CreateSessionUseCase by lazy {
