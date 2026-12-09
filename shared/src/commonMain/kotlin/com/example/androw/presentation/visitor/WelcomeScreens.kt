@@ -1,4 +1,6 @@
-package com.example.androw.presentation.visitor
+﻿package com.example.androw.presentation.visitor
+
+import com.example.androw.core.i18n.VisitorStrings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -25,7 +27,7 @@ import com.example.androw.core.designsystem.SecondaryButton
 import com.example.androw.core.designsystem.TertiaryTextButton
 
 /**
- * Welcome screen (FR-001, skill §8).
+ * Welcome screen (FR-001, skill Â§8).
  *
  * One primary action, a quiet event line above it, and the operator entry kept as
  * a hidden long-press target instead of a visible button: a visitor must not be
@@ -53,22 +55,22 @@ fun WelcomeScreen(
                 Text(text = eventName, style = typography.titleL, color = colors.textSecondary)
                 Spacer(Modifier.height(PhotoboothSpacing.l))
             }
-            Text(text = "Siap difoto?", style = typography.displayXL, color = colors.textPrimary)
+            Text(text = VisitorStrings.welcomeTitle, style = typography.displayXL, color = colors.textPrimary)
             Spacer(Modifier.height(PhotoboothSpacing.m))
             Text(
-                text = "Sentuh layar untuk mulai.",
+                text = VisitorStrings.welcomeSubtitle,
                 style = typography.bodyL,
                 color = colors.textSecondary,
             )
             Spacer(Modifier.height(PhotoboothSpacing.huge))
             PrimaryButton(
-                text = "Mulai",
+                text = VisitorStrings.startButton,
                 onClick = onStart,
                 modifier = Modifier.width(360.dp),
             )
         }
 
-        // Operator entry: long-press 3 s in the bottom-right corner (skill §7.2).
+        // Operator entry: long-press 3 s in the bottom-right corner (skill Â§7.2).
         // Deliberately unlabelled so visitors do not discover it by reading.
         OperatorEntryTarget(
             onLongPress = onOperatorLongPress,
@@ -80,7 +82,7 @@ fun WelcomeScreen(
 }
 
 /**
- * Consent screen (FR-240, FR-241, addendum §3.5).
+ * Consent screen (FR-240, FR-241, addendum Â§3.5).
  *
  * States what is stored, why, and for how long, then offers an explicit accept and
  * a way back. Declining is a real option, not a dead end.
@@ -103,7 +105,7 @@ fun ConsentScreen(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Text(text = "Sebelum mulai", style = typography.displayL, color = colors.textPrimary)
+        Text(text = VisitorStrings.consentTitle, style = typography.displayL, color = colors.textPrimary)
         Spacer(Modifier.height(PhotoboothSpacing.xl))
 
         Column(
@@ -128,11 +130,11 @@ fun ConsentScreen(
 
         Spacer(Modifier.height(PhotoboothSpacing.xxl))
         PrimaryButton(
-            text = "Setuju dan lanjut",
+            text = VisitorStrings.consentAccept,
             onClick = onAccept,
             modifier = Modifier.width(360.dp),
         )
         Spacer(Modifier.height(PhotoboothSpacing.m))
-        TertiaryTextButton(text = "Kembali", onClick = onDecline)
+        TertiaryTextButton(text = VisitorStrings.back, onClick = onDecline)
     }
 }

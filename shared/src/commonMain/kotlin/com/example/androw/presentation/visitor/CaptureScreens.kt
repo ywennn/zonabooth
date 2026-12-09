@@ -1,4 +1,6 @@
-package com.example.androw.presentation.visitor
+﻿package com.example.androw.presentation.visitor
+
+import com.example.androw.core.i18n.VisitorStrings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +32,7 @@ import com.example.androw.core.designsystem.StatusKind
 import com.example.androw.core.designsystem.TertiaryTextButton
 
 /**
- * Capture screen (FR-092, FR-093, FR-094, skill §8 Capture).
+ * Capture screen (FR-092, FR-093, FR-094, skill Â§8 Capture).
  *
  * The countdown numeral is the largest element so the visitor understands the
  * moment from a step back. "Batalkan sesi" is deliberately tertiary and requires a
@@ -67,7 +69,7 @@ fun CaptureScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             ProgressDots(total = photoCount, filled = shotNumber - 1)
-            TertiaryTextButton(text = "Batalkan sesi", onClick = onCancelRequested)
+            TertiaryTextButton(text = VisitorStrings.cancelSession, onClick = onCancelRequested)
         }
         Spacer(Modifier.height(PhotoboothSpacing.l))
 
@@ -112,7 +114,7 @@ fun CaptureScreen(
         )
         Spacer(Modifier.height(PhotoboothSpacing.m))
         PrimaryButton(
-            text = "Ambil foto",
+            text = VisitorStrings.captureButton,
             onClick = onCapture,
             enabled = !busy,
             modifier = Modifier.width(360.dp),

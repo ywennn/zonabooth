@@ -1,4 +1,6 @@
-package com.example.androw.presentation.visitor
+﻿package com.example.androw.presentation.visitor
+
+import com.example.androw.core.i18n.VisitorStrings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -32,7 +34,7 @@ import com.example.androw.core.designsystem.TertiaryTextButton
 
 
 /**
- * Frame selection (FR-090, skill §8 FrameSelect).
+ * Frame selection (FR-090, skill Â§8 FrameSelect).
  *
  * One decision on this screen. The selected card is the only thing carrying the
  * accent border; everything else stays quiet so the preview reads as content.
@@ -67,17 +69,17 @@ fun FrameSelectScreen(
         )
         Spacer(Modifier.height(PhotoboothSpacing.xxl))
 
-        Text(text = "Pilih bingkai", style = typography.displayL, color = colors.textPrimary)
+        Text(text = VisitorStrings.frameTitle, style = typography.displayL, color = colors.textPrimary)
         Spacer(Modifier.height(PhotoboothSpacing.s))
         Text(
-            text = "Bingkai ini yang dipakai booth saat ini.",
+            text = VisitorStrings.frameSubtitle,
             style = typography.bodyL,
             color = colors.textSecondary,
         )
         Spacer(Modifier.height(PhotoboothSpacing.xxl))
 
         if (loading) {
-            LoadingState(label = "Menyiapkan bingkai…")
+            LoadingState(label = "Menyiapkan bingkaiâ€¦")
         } else {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(PhotoboothSpacing.xl),
@@ -118,18 +120,18 @@ fun FrameSelectScreen(
 
         Spacer(Modifier.height(PhotoboothSpacing.xxl))
         PrimaryButton(
-            text = "Pakai bingkai ini",
+            text = VisitorStrings.frameConfirm,
             onClick = onConfirm,
             enabled = !loading,
             modifier = Modifier.width(360.dp),
         )
         Spacer(Modifier.height(PhotoboothSpacing.m))
-        TertiaryTextButton(text = "Kembali", onClick = onBack)
+        TertiaryTextButton(text = VisitorStrings.back, onClick = onBack)
     }
 }
 
 /**
- * Camera-ready step (FR-091, skill §8 CameraReady).
+ * Camera-ready step (FR-091, skill Â§8 CameraReady).
  *
  * Shows the framing guide and asks for one action. The preview surface itself is
  * supplied by the platform camera adapter; this screen only owns the chrome around
@@ -185,7 +187,7 @@ fun CameraReadyScreen(
 
         Spacer(Modifier.height(PhotoboothSpacing.xl))
         Text(
-            text = "Lihat ke kamera dan atur posisi.",
+            text = VisitorStrings.cameraHint,
             style = typography.bodyL,
             color = colors.textPrimary,
         )
@@ -203,13 +205,13 @@ fun CameraReadyScreen(
 
         Spacer(Modifier.height(PhotoboothSpacing.xl))
         PrimaryButton(
-            text = "Mulai foto",
+            text = VisitorStrings.startCapture,
             onClick = onStartCapture,
             loading = busy,
             modifier = Modifier.width(360.dp),
         )
         Spacer(Modifier.height(PhotoboothSpacing.m))
-        SecondaryButton(text = "Kembali", onClick = onBack, modifier = Modifier.width(360.dp))
+        SecondaryButton(text = VisitorStrings.back, onClick = onBack, modifier = Modifier.width(360.dp))
     }
 }
 

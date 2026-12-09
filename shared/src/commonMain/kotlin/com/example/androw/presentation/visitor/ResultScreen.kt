@@ -1,4 +1,6 @@
-package com.example.androw.presentation.visitor
+﻿package com.example.androw.presentation.visitor
+
+import com.example.androw.core.i18n.VisitorStrings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +37,7 @@ enum class VisitorPrintState { Idle, Printing, Done, Failed }
 /** Status of the digital delivery as shown to the visitor (FR-130..FR-136). */
 enum class VisitorDeliveryState { WaitingUpload, Ready, Unavailable }
 /**
- * Result screen (skill §8 Result).
+ * Result screen (skill Â§8 Result).
  *
  * Print status and download status are shown as two separate lines because they are
  * independent: a dead printer must not imply the download failed, and an offline
@@ -77,7 +79,7 @@ fun ResultScreen(
         )
         Spacer(Modifier.height(PhotoboothSpacing.xl))
 
-        Text(text = "Fotomu sudah jadi.", style = typography.displayL, color = colors.textPrimary)
+        Text(text = VisitorStrings.resultTitle, style = typography.displayL, color = colors.textPrimary)
         Spacer(Modifier.height(PhotoboothSpacing.xl))
 
         Row(
@@ -127,7 +129,7 @@ fun ResultScreen(
                 modifier = Modifier.width(300.dp),
             )
             PrimaryButton(
-                text = "Selesai",
+                text = VisitorStrings.finishButton,
                 onClick = onFinish,
                 enabled = !busy,
                 modifier = Modifier.width(300.dp),
@@ -166,7 +168,7 @@ private fun PrintStatusLine(
             Text(
                 text = when (state) {
                     VisitorPrintState.Idle -> "Siap dicetak"
-                    VisitorPrintState.Printing -> "Sedang mencetak $copies salinan…"
+                    VisitorPrintState.Printing -> "Sedang mencetak $copies salinanâ€¦"
                     VisitorPrintState.Done -> "Cetak selesai"
                     VisitorPrintState.Failed -> "Cetakan belum bisa keluar"
                 },
@@ -200,7 +202,7 @@ private fun DeliveryBlock(
     val iconSize = com.example.androw.core.designsystem.PhotoboothSizes.iconAction
 
     Column {
-        Text(text = "Unduh digital", style = typography.label, color = colors.textSecondary)
+        Text(text = VisitorStrings.downloadSection, style = typography.label, color = colors.textSecondary)
         Spacer(Modifier.height(PhotoboothSpacing.s))
         when (state) {
             VisitorDeliveryState.Ready -> {

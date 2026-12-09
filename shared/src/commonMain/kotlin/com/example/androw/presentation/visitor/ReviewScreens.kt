@@ -1,5 +1,7 @@
 ﻿package com.example.androw.presentation.visitor
 
+import com.example.androw.core.i18n.VisitorStrings
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -66,10 +68,10 @@ fun ReviewScreen(
         )
         Spacer(Modifier.height(PhotoboothSpacing.xxl))
 
-        Text(text = "Cek hasilmu", style = typography.displayL, color = colors.textPrimary)
+        Text(text = VisitorStrings.reviewTitle, style = typography.displayL, color = colors.textPrimary)
         Spacer(Modifier.height(PhotoboothSpacing.s))
         Text(
-            text = "Sentuh foto untuk mengulang yang itu saja.",
+            text = VisitorStrings.reviewSubtitle,
             style = typography.bodyL,
             color = colors.textSecondary,
         )
@@ -93,7 +95,7 @@ fun ReviewScreen(
                         )
                     }
                     Spacer(Modifier.height(PhotoboothSpacing.s))
-                    TertiaryTextButton(text = "Ulangi", onClick = { onRetake(index) })
+                    TertiaryTextButton(text = VisitorStrings.retake, onClick = { onRetake(index) })
                 }
             }
         }
@@ -109,13 +111,13 @@ fun ReviewScreen(
 
         Spacer(Modifier.height(PhotoboothSpacing.xxl))
         PrimaryButton(
-            text = "Lihat hasil akhir",
+            text = VisitorStrings.renderButton,
             onClick = onRender,
             loading = busy,
             modifier = Modifier.width(360.dp),
         )
         Spacer(Modifier.height(PhotoboothSpacing.m))
-        SecondaryButton(text = "Ulangi semua", onClick = onRetakeAll, modifier = Modifier.width(360.dp))
+        SecondaryButton(text = VisitorStrings.retakeAll, onClick = onRetakeAll, modifier = Modifier.width(360.dp))
     }
 }
 
