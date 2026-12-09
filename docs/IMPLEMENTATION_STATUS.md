@@ -111,6 +111,28 @@ Terakhir diperbarui setelah implementasi fondasi domain.
 
 ## 4. Belum ada (langkah berikutnya, jangan diasumsikan ada)
 
+### 4.0 UI/UX Visitor + Operator — SELESAI (skill `photobooth-ui-modern`)
+
+Dirancang dari dua SRS: aktor Visitor (SRS §3.2, §4.8–4.12) dan Operator (SRS §3.1,
+§4.2), plus persetujuan pengunjung (Addendum §3.5) dan keamanan PIN (Addendum §3.2).
+
+| Area | File | Catatan |
+|---|---|---|
+| Design tokens | `core/designsystem/{Tokens,Theme,Motion,Typography,Icons}.kt` | Skala tipografi, ikon vektor tunggal, mapping ke Material3 |
+| Komponen inti | `Buttons.kt`, `StatusComponents.kt`, `FlowComponents.kt`, `StateComponents.kt`, `OperatorComponents.kt` | StepIndicator, CountdownDisplay, ConfirmDialog, IdleWarningDialog, Empty/LoadingState, OperatorTopBar, FrameCard |
+| Akses operator tersembunyi | `OperatorEntryTarget.kt` | Long-press 3 detik + ring progres; tak berlabel agar tak ditemukan pengunjung |
+| Router | `presentation/PhotoboothScreen.kt` | Memetakan rute ViewModel → layar; tak ada aturan bisnis |
+| Layar Visitor | `presentation/visitor/{WelcomeScreens,FrameScreens,CaptureScreens,ReviewScreens,ResultScreen}.kt` | Welcome, Consent (FR-240..243), FrameSelect, CameraReady (FR-091), Capture (dialog batal), Review (retake per foto + ulang semua), Rendering, Result (status cetak & unduh terpisah, FR-124) |
+| Layar Operator | `presentation/operator/{OperatorHostScreen,OperatorPinScreen,OperatorDashboardScreen}.kt` | PIN keypad (FR-003, FR-212/213), Dashboard kesehatan (FR-011), checklist kesiapan dengan tombol "Perbaiki" (FR-018) |
+| ViewModel operator | `presentation/operator/OperatorViewModel.kt` | PIN diverifikasi via `AuthenticateOperatorUseCase`; angka digit saja yang diekspos, tak pernah digitnya |
+| Idle timeout | `PhotoboothViewModel` | 45 detik lalu peringatan 10 detik (FR-004); dinonaktifkan saat Capture/Rendering |
+| String terpusat | `core/i18n/{VisitorStrings,OperatorStrings}.kt` | Nada konsisten (skill §6); siap dipindah ke `strings.xml` |
+| Test | `presentation/PhotoboothViewModelTest.kt`, `operator/OperatorViewModelTest.kt` | +10 test alur visitor & operator |
+
+> **Batas:** belum ada `@Preview` per state, varian English, dan `strings.xml`
+> multiplatform. Operator Dashboard/PIN masih memakai copy inline. Build & test
+> penuh ditunda sampai pemasangan ke core feature, sesuai instruksi.
+
 ### 3.2 Image rendering + compositor — SELESAI (ARCHITECTURE_SESSION §12 step 5)
 
 | Area | File | Catatan |
@@ -209,7 +231,7 @@ $env:KOTLIN_DAEMON_JVMARGS='-Xmx800m -XX:MaxMetaspaceSize=320m'
 | `:androidApp:kspDebugKotlin` | lolos (Room codegen + frame entity berjalan) |
 | `:androidApp:compileDebugKotlin` | BUILD SUCCESSFUL |
 | `:androidApp:assembleDebug` | BUILD SUCCESSFUL, `androidApp-debug.apk` **16,29 MB** |
-| `:shared:testAndroidHostTest` | **64 test, 0 gagal, 0 error** (35 domain + 4 presentation awal + 4 render + 4 cetak/upload + 7 printer engine + 4 share/QR + 6 alur visitor) |
+| `:shared:testAndroidHostTest` | **74 test, 0 gagal, 0 error** (64 sebelumnya + 6 operator + 4 alur visitor/consent/idle) |
 
 ### Catatan lingkungan (bukan masalah kode)
 - Kotlin daemon dengan heap default 3072 MB gagal start di mesin ini
