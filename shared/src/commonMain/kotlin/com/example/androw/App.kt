@@ -4,9 +4,10 @@ import androidx.compose.runtime.Composable
 import com.example.androw.core.designsystem.PhotoboothTheme
 import com.example.androw.presentation.PhotoboothScreen
 import com.example.androw.presentation.PhotoboothViewModel
+import com.example.androw.presentation.operator.OperatorViewModel
 
 /**
- * App root. Receives its [PhotoboothViewModel] from the Android composition root
+ * App root. Receives its ViewModels from the Android composition root
  * (MainActivity -> AppContainer) so the shared UI stays decoupled from how
  * dependencies are created.
  *
@@ -14,9 +15,12 @@ import com.example.androw.presentation.PhotoboothViewModel
  * hardcoded colours (skill §2).
  */
 @Composable
-fun App(viewModel: PhotoboothViewModel) {
+fun App(
+    viewModel: PhotoboothViewModel,
+    operatorViewModel: OperatorViewModel? = null,
+) {
     PhotoboothTheme {
-        PhotoboothScreen(viewModel)
+        PhotoboothScreen(viewModel, operatorViewModel)
     }
 }
 

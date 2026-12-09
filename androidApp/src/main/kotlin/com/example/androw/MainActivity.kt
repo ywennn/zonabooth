@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.androw.di.AppContainer
 import com.example.androw.presentation.PhotoboothViewModel
+import com.example.androw.presentation.operator.OperatorViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -32,11 +33,24 @@ class MainActivity : ComponentActivity() {
                     scope = AppContainer.appScope,
                 )
             }
+            initializer {
+                OperatorViewModel(
+                    authenticateOperator = AppContainer.authenticateOperatorUseCase,
+                    settingsRepository = AppContainer.settingsRepository,
+                    sessionRepository = AppContainer.sessionRepository,
+                    printJobs = AppContainer.printJobRepository,
+                    syncQueue = AppContainer.syncQueue,
+                    camera = AppContainer.cameraController,
+                    printer = AppContainer.printerController,
+                    scope = AppContainer.appScope,
+                )
+            }
         }
 
         setContent {
             val viewModel: PhotoboothViewModel = viewModel(factory = factory)
-            App(viewModel)
+            val operatorViewModel: OperatorViewModel = viewModel(factory = factory)
+            App(viewModel, operatorViewModel)
         }
     }
 }

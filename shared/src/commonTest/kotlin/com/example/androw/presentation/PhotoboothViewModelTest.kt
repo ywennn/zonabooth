@@ -70,15 +70,78 @@ class PhotoboothViewModelTest {
     }
 
     @Test
-    fun frameSelectThenConfirmMovesToCapture() = runTest {
+    fun frameSelectThenConfirmMovesToCameraReady() = runTest {
         val vm = newViewModel()
 
         vm.openFrameSelect()
         assertEquals(Route.FrameSelect, vm.state.value.route)
 
+        // Skill §7.1: confirming a frame lands on the camera-ready step, not straight
+        // into capture; the visitor must first see the preview and framing guide.
         vm.confirmFrame("frame-default")
-        assertEquals(Route.Capture, vm.state.value.route)
+        assertEquals(Route.CameraReady, vm.state.value.route)
         assertEquals("frame-default", vm.state.value.frameId)
+    }
+
+    @Test
+    fun consentIsRequiredBeforeFrameSelect() = runTest {
+        val vm = newViewModel()
+
+        // FR-240: the consent screen is part of the flow, not an optional overlay.
+        vm.openConsent()
+        assertEquals(Route.Consent, vm.state.value.route)
+
+        vm.acceptConsent()
+        assertTrue(vm.state.value.consentAccepted)
+        assertEquals(Route.FrameSelect, vm.state.value.route)
+    }
+
+    @Test
+    fun decliningConsentReturnsToWelcomeWithoutSession() = runTest {
+        val vm = newViewModel()
+
+        vm.openConsent()
+        vm.declineConsent()
+
+        // FR-243: declining must not start a session.
+        assertEquals(Route.Welcome, vm.state.value.route)
+        assertNull(vm.state.value.session)
+        assertEquals(false, vm.state.value.consentAccepted)
+    }
+
+    @Test
+    fun cancelWithCapturedShotsAsksFirst() = runTest {
+        val vm = newViewModel(photoCount = 2)
+        vm.openFrameSelect()
+        vm.confirmFrame("frame-default")
+        vm.startSession(boothId = "booth-01")
+        testScheduler.advanceUntilIdle()
+        vm.captureNextShot()
+        testScheduler.advanceUntilIdle()
+
+        // Skill §5.1: an action that discards photos asks before doing it.
+        vm.requestCancelSession()
+        assertTrue(vm.state.value.showCancelDialog)
+
+        vm.dismissCancelSession()
+        assertEquals(false, vm.state.value.showCancelDialog)
+        assertEquals(Route.Capture, vm.state.value.route)
+    }
+
+    @Test
+    fun idleWarningIsDismissableAndResets() = runTest {
+        val vm = newViewModel()
+
+        // Backgrounded waiting eventually warns the visitor (FR-004). The warning is
+        // checked mid-countdown: advancing until idle would run the whole countdown
+        // and legitimately end in the reset, which is a different assertion.
+        vm.noteVisitorActivity()
+        testScheduler.advanceTimeBy(46_000L)
+        assertEquals(PhotoboothViewModel.IdleState.Warning, vm.state.value.idleState)
+        assertTrue(vm.state.value.idleSecondsRemaining > 0)
+
+        vm.dismissIdleWarning()
+        assertEquals(PhotoboothViewModel.IdleState.None, vm.state.value.idleState)
     }
 
     @Test

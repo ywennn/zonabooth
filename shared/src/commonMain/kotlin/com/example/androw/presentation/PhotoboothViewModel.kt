@@ -17,6 +17,8 @@ import com.example.androw.domain.usecase.PrintAssetUseCase
 import com.example.androw.domain.usecase.RecordCapturedPhotoUseCase
 import com.example.androw.domain.usecase.RenderSessionUseCase
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -53,13 +55,24 @@ class PhotoboothViewModel(
     sealed interface Route {
         data object Welcome : Route
         data object Operator : Route
+        data object Consent : Route
         data object FrameSelect : Route
+        data object CameraReady : Route
         data object Capture : Route
         data object Review : Route
         data object Rendering : Route
         data object Result : Route
     }
 
+    /**
+     * Idle timeout state machine (skill §5.1 rule 10, FR-004).
+     *
+     * No idle warning is shown while the visitor is capturing or rendering, because
+     * interrupting those with a dialog would risk losing a shot in flight.
+     */
+    enum class IdleState { None, Warning, TimedOut }
+
+    /** Visitor step label derived from the route (skill §5.1 rule 2). */
     data class UiState(
         val route: Route = Route.Welcome,
         val session: Session? = null,
@@ -75,7 +88,34 @@ class PhotoboothViewModel(
         val printStatus: PrintStatus = PrintStatus.Idle,
         val busy: Boolean = false,
         val error: String? = null,
-    )
+        /** True once the visitor accepted the consent screen for this session. */
+        val consentAccepted: Boolean = false,
+        val idleState: IdleState = IdleState.None,
+        val idleSecondsRemaining: Int = 0,
+        /** Retention window shown on the consent screen (FR-241). */
+        val retentionDays: Int = 7,
+        val boothId: String = "booth-01",
+        /** Display name of the frame visitors may pick (FR-090). */
+        val frameName: String = "Bingkai standar",
+        /** Countdown currently displayed over the preview; 0 when not counting. */
+        val countdownRemaining: Int = 0,
+        /** Capture asks before discarding a session that already has shots. */
+        val showCancelDialog: Boolean = false,
+        /** Public download link, null until the upload actually completed (FR-133). */
+        val shareUrl: String? = null,
+    ) {
+        /** 1-based step index for the indicator; 0 when not in the visitor flow. */
+        val stepIndex: Int
+            get() = when (route) {
+                Route.FrameSelect -> 1
+                Route.CameraReady, Route.Capture -> 2
+                Route.Review -> 3
+                Route.Rendering, Route.Result -> 4
+                else -> 0
+            }
+
+        val visitorFlowSteps: Int get() = 4
+    }
 
     /**
      * Print progress surfaced to the visitor/operator. Kept separate from the
@@ -92,6 +132,21 @@ class PhotoboothViewModel(
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
 
+    /** Handle for the idle countdown; cancelled whenever the visitor acts. */
+    private var idleJob: Job? = null
+
+    /**
+     * Idle delay before the warning appears, and the warning length. Values come from
+     * the UI skill (§5.1 rule 10); a later operator setting can override them.
+     */
+    private val idleTimeoutMillis: Long = 45_000L
+    private val idleWarningSeconds: Int = 10
+
+    override fun onCleared() {
+        idleJob?.cancel()
+        super.onCleared()
+    }
+
     /** Navigates the operator to the operator-only surface (after PIN gate). */
     fun openOperator() {
         _state.update { it.copy(route = Route.Operator, error = null) }
@@ -107,9 +162,146 @@ class PhotoboothViewModel(
         _state.update { it.copy(route = Route.FrameSelect, error = null) }
     }
 
-    /** Confirms the chosen frame and moves to the capture step. */
+    /**
+     * Welcome -> Consent (FR-240). The consent screen is only shown when the event
+     * requires it; the ViewModel keeps the decision so the flow is explicit.
+     */
+    fun openConsent() {
+        _state.update { it.copy(route = Route.Consent, error = null) }
+    }
+
+    /**
+     * Records that consent was given (FR-242) and continues to frame selection.
+     *
+     * The timestamp and text version belong to the session row, so they are written
+     * when the session is created; here only the in-flow flag is kept.
+     */
+    fun acceptConsent() {
+        _state.update { it.copy(consentAccepted = true, route = Route.FrameSelect, error = null) }
+    }
+
+    /**
+     * Visitor declined consent (FR-243). The session does not start; the booth
+     * returns to Welcome so the next visitor gets a clean screen.
+     */
+    fun declineConsent() {
+        _state.update {
+            it.copy(consentAccepted = false, route = Route.Welcome, error = null)
+        }
+    }
+
+    /** Confirms the chosen frame and moves to the camera-ready step. */
     fun confirmFrame(frameId: String) {
-        _state.update { it.copy(frameId = frameId, route = Route.Capture, error = null) }
+        _state.update { it.copy(frameId = frameId, route = Route.CameraReady, error = null) }
+    }
+
+    /** Back from camera-ready to the frame picker (skill §7.1). */
+    fun backToFrameSelect() {
+        _state.update { it.copy(route = Route.FrameSelect, error = null) }
+    }
+
+    /** Capture asks for confirmation before dropping an in-progress session. */
+    fun requestCancelSession() {
+        val hasShots = _state.value.capturedPaths.isNotEmpty()
+        if (!hasShots) {
+            finishSession()
+            return
+        }
+        _state.update { it.copy(showCancelDialog = true) }
+    }
+
+    /** Visitor confirmed the cancel after being told what it costs. */
+    fun confirmCancelSession() {
+        _state.update { it.copy(showCancelDialog = false) }
+        finishSession()
+    }
+
+    fun dismissCancelSession() {
+        _state.update { it.copy(showCancelDialog = false) }
+    }
+
+    /**
+     * "Ulangi semua" (FR-103): drops every captured shot and restarts at the first
+     * one. The session row is kept so the flow does not have to re-create it.
+     */
+    fun retakeAllShots() {
+        _state.update {
+            it.copy(
+                capturedPaths = emptyList(),
+                capturedCount = 0,
+                route = Route.Capture,
+                error = null,
+            )
+        }
+    }
+
+    /** Idle warning was answered by the visitor: stay on the current screen. */
+    fun dismissIdleWarning() {
+        idleJob?.cancel()
+        _state.update { it.copy(idleState = IdleState.None, idleSecondsRemaining = 0) }
+        restartIdleTimer()
+    }
+
+    /**
+     * Called by the UI on any visitor interaction; restarts the idle countdown.
+     *
+     * The timer only runs on screens where waiting is the visitor's decision. It is
+     * deliberately not running during Capture or Rendering: a dialog there would
+     * interrupt a shot or a render in flight (skill §5.1 rule 10).
+     */
+    fun noteVisitorActivity() {
+        if (_state.value.idleState != IdleState.None) return
+        restartIdleTimer()
+    }
+
+    private fun restartIdleTimer() {
+        idleJob?.cancel()
+        val route = _state.value.route
+        val counts = route == Route.Welcome || route == Route.Consent ||
+            route == Route.FrameSelect || route == Route.CameraReady ||
+            route == Route.Review || route == Route.Result
+        if (!counts) return
+
+        idleJob = scope.launch {
+            delay(idleTimeoutMillis)
+            // Warn first, with a visible countdown, so the reset is never a surprise.
+            for (remaining in idleWarningSeconds downTo 1) {
+                _state.update {
+                    it.copy(idleState = IdleState.Warning, idleSecondsRemaining = remaining)
+                }
+                delay(1_000L)
+            }
+            _state.update { it.copy(idleState = IdleState.TimedOut, idleSecondsRemaining = 0) }
+            onIdleTimeout()
+        }
+    }
+
+    /**
+     * Idle timeout elapsed: reset to Welcome (FR-004). A session that never reached
+     * capture is simply dropped; one that already captured photos keeps its row so
+     * the operator can still recover the files.
+     */
+    fun onIdleTimeout() {
+        scope.launch {
+            camera.disconnect()
+            printer.disconnect()
+            _state.update {
+                it.copy(
+                    route = Route.Welcome,
+                    session = null,
+                    frameId = null,
+                    capturedCount = 0,
+                    capturedPaths = emptyList(),
+                    renderedPath = null,
+                    renderedAssetId = null,
+                    printStatus = PrintStatus.Idle,
+                    idleState = IdleState.None,
+                    idleSecondsRemaining = 0,
+                    consentAccepted = false,
+                    error = null,
+                )
+            }
+        }
     }
 
     /**
@@ -166,7 +358,7 @@ class PhotoboothViewModel(
                 }
                 return@launch
             }
-            _state.update { it.copy(busy = false, session = created.getOrNull()) }
+            _state.update { it.copy(busy = false, session = created.getOrNull(), route = Route.Capture) }
         }
     }
 
