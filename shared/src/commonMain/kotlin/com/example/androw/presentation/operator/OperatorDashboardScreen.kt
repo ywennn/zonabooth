@@ -117,7 +117,7 @@ fun OperatorDashboardScreen(
                 )
                 SecondaryButton(
                     text = "Riwayat sesi",
-                    onClick = { operatorViewModel.navigate(OperatorViewModel.Route.History) },
+                    onClick = { operatorViewModel.navigate(OperatorViewModel.Route.Sessions) },
                     modifier = Modifier.width(240.dp),
                 )
                 SecondaryButton(

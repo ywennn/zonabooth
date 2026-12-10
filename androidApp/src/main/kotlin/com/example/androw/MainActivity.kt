@@ -42,6 +42,9 @@ class MainActivity : ComponentActivity() {
                     syncQueue = AppContainer.syncQueue,
                     camera = AppContainer.cameraController,
                     printer = AppContainer.printerController,
+                    drainPrintQueue = AppContainer.drainPrintQueueUseCase,
+                    drainSyncQueue = AppContainer.drainSyncQueueUseCase,
+                    testPrint = AppContainer.testPrintUseCase,
                     scope = AppContainer.appScope,
                 )
             }

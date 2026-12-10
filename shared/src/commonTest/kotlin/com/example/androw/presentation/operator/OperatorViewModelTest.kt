@@ -8,6 +8,9 @@ import com.example.androw.domain.repository.InMemoryPrintJobRepository
 import com.example.androw.domain.repository.InMemorySessionRepository
 import com.example.androw.domain.repository.InMemorySyncQueue
 import com.example.androw.domain.usecase.AuthenticateOperatorUseCase
+import com.example.androw.domain.usecase.DrainPrintQueueUseCase
+import com.example.androw.domain.usecase.DrainSyncQueueUseCase
+import com.example.androw.domain.usecase.TestPrintUseCase
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -27,6 +30,10 @@ class OperatorViewModelTest {
         pin: String? = "123456",
     ): OperatorViewModel {
         val settings = FakeSettingsRepository()
+        val camera = FakeCameraController()
+        val printer = FakePrinterController()
+        val sessions = InMemorySessionRepository()
+        val jobQueue = InMemoryPrintJobRepository()
         kotlinx.coroutines.runBlocking {
             settings.updateSettings(BoothSettings())
             if (pin != null) settings.setPinHash(pin)
@@ -34,11 +41,20 @@ class OperatorViewModelTest {
         return OperatorViewModel(
             authenticateOperator = AuthenticateOperatorUseCase(settings),
             settingsRepository = settings,
-            sessionRepository = InMemorySessionRepository(),
-            printJobs = InMemoryPrintJobRepository(),
+            sessionRepository = sessions,
+            printJobs = jobQueue,
             syncQueue = InMemorySyncQueue(),
-            camera = FakeCameraController(),
-            printer = FakePrinterController(),
+            camera = camera,
+            printer = printer,
+            // The drains and test print are real use cases over fakes: the operator
+            // screens must not be given stubs that behave differently from the domain.
+            drainPrintQueue = DrainPrintQueueUseCase(printer, jobQueue, sessions),
+            drainSyncQueue = DrainSyncQueueUseCase(
+                InMemorySyncQueue(),
+                sessions,
+                com.example.androw.domain.repository.FakeRemoteSyncDataSource(),
+            ),
+            testPrint = TestPrintUseCase(printer),
             scope = this,
         )
     }
@@ -114,6 +130,60 @@ class OperatorViewModelTest {
 
         vm.backToPinEntry()
         assertEquals(OperatorViewModel.Route.PinEntry, vm.state.value.route)
+    }
+
+    @Test
+    fun everyRailDestinationIsReachable() = runTest {
+        val vm = newViewModel()
+
+        // Skill §7.3: six destinations, each one routable from the rail.
+        val routes = listOf(
+            OperatorViewModel.Route.Dashboard,
+            OperatorViewModel.Route.Devices,
+            OperatorViewModel.Route.Frames,
+            OperatorViewModel.Route.Sessions,
+            OperatorViewModel.Route.Sync,
+            OperatorViewModel.Route.Settings,
+        )
+        routes.forEach { route ->
+            vm.navigate(route)
+            assertEquals(route, vm.state.value.route)
+        }
+    }
+
+    @Test
+    fun drainingAnEmptyPrintQueueReportsItHonestly() = runTest {
+        val vm = newViewModel()
+
+        vm.drainPrintsNow()
+        testScheduler.advanceUntilIdle()
+
+        // No jobs, no invented success: the notice says the queue was empty.
+        assertEquals("Antrean cetak kosong.", vm.state.value.notice)
+    }
+
+    @Test
+    fun testPrintWithoutReadyPrinterReportsFailure() = runTest {
+        val vm = newViewModel()
+
+        // The fake printer starts disconnected, so the diagnostic must fail loudly
+        // instead of claiming a page was printed (AGENTS.md: no unverified claims).
+        vm.runTestPrint()
+        testScheduler.advanceUntilIdle()
+
+        assertNotNull(vm.state.value.notice)
+        assertTrue(vm.state.value.notice!!.startsWith("Cetak uji gagal"))
+    }
+
+    @Test
+    fun refreshQueuesPopulatesEmptyQueuesWithoutCrashing() = runTest {
+        val vm = newViewModel()
+
+        vm.refreshQueues()
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(vm.state.value.printQueue.isEmpty())
+        assertTrue(vm.state.value.uploadQueue.isEmpty())
     }
 }
 
