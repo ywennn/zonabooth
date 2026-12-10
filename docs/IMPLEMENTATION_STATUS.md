@@ -123,8 +123,9 @@ Dirancang dari dua SRS: aktor Visitor (SRS §3.2, §4.8–4.12) dan Operator (SR
 | Akses operator tersembunyi | `OperatorEntryTarget.kt` | Long-press 3 detik + ring progres; tak berlabel agar tak ditemukan pengunjung |
 | Router | `presentation/PhotoboothScreen.kt` | Memetakan rute ViewModel → layar; tak ada aturan bisnis |
 | Layar Visitor | `presentation/visitor/{WelcomeScreens,FrameScreens,CaptureScreens,ReviewScreens,ResultScreen}.kt` | Welcome, Consent (FR-240..243), FrameSelect, CameraReady (FR-091), Capture (dialog batal), Review (retake per foto + ulang semua), Rendering, Result (status cetak & unduh terpisah, FR-124) |
-| Layar Operator | `presentation/operator/{OperatorHostScreen,OperatorPinScreen,OperatorDashboardScreen}.kt` | PIN keypad (FR-003, FR-212/213), Dashboard kesehatan (FR-011), checklist kesiapan dengan tombol "Perbaiki" (FR-018) |
-| ViewModel operator | `presentation/operator/OperatorViewModel.kt` | PIN diverifikasi via `AuthenticateOperatorUseCase`; angka digit saja yang diekspos, tak pernah digitnya |
+| Layar Operator | `presentation/operator/{OperatorHostScreen,OperatorPinScreen,OperatorDashboardScreen,OperatorScreens}.kt` | PIN keypad (FR-003, FR-212/213), Dashboard kesehatan (FR-011), **rail 6 destinasi** (skill §7.3): Perangkat (FR-012, cetak uji FR-031, antrean FR-033), Bingkai (FR-013), Sesi/riwayat (FR-016), Sinkron (FR-017), Pengaturan (FR-015) |
+| Komponen rail | `core/designsystem/OperatorRail.kt` | Ikon + label, penanda aksen, badge antrean pada destinasi |
+| ViewModel operator | `presentation/operator/OperatorViewModel.kt` | PIN via `AuthenticateOperatorUseCase`; antrean cetak/unggah, drain, cetak uji; checklist kesiapan (FR-018) |
 | Idle timeout | `PhotoboothViewModel` | 45 detik lalu peringatan 10 detik (FR-004); dinonaktifkan saat Capture/Rendering |
 | String terpusat | `core/i18n/{VisitorStrings,OperatorStrings}.kt` | Nada konsisten (skill §6); siap dipindah ke `strings.xml` |
 | Test | `presentation/PhotoboothViewModelTest.kt`, `operator/OperatorViewModelTest.kt` | +10 test alur visitor & operator |
@@ -231,7 +232,7 @@ $env:KOTLIN_DAEMON_JVMARGS='-Xmx800m -XX:MaxMetaspaceSize=320m'
 | `:androidApp:kspDebugKotlin` | lolos (Room codegen + frame entity berjalan) |
 | `:androidApp:compileDebugKotlin` | BUILD SUCCESSFUL |
 | `:androidApp:assembleDebug` | BUILD SUCCESSFUL, `androidApp-debug.apk` **16,29 MB** |
-| `:shared:testAndroidHostTest` | **74 test, 0 gagal, 0 error** (64 sebelumnya + 6 operator + 4 alur visitor/consent/idle) |
+| `:shared:testAndroidHostTest` | **78 test, 0 gagal, 0 error** (74 sebelumnya + 4 destinasi/antrean operator) |
 
 ### Catatan lingkungan (bukan masalah kode)
 - Kotlin daemon dengan heap default 3072 MB gagal start di mesin ini
